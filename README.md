@@ -7,27 +7,18 @@
   Otwórz folder, pisz w kartach, wydrukuj albo zapisz jako PDF. Bez konta i bez internetu.
 </p>
 
-![Edytor z drzewem plików, kartami i dokumentem](docs/zrzuty/calosc.png)
+<p align="center">
+  <a href="https://mariuszbak.github.io/MD-Manufaktura/"><b>Otwórz w przeglądarce</b></a> ·
+  <a href="https://github.com/MariuszBak/MD-Manufaktura/releases/latest"><b>Pobierz program</b></a>
+</p>
+
+![Edytor w ciemnym motywie: drzewo plików, karty i dokument](docs/zrzuty/calosc.png)
 
 ## Co go wyróżnia
 
-### Pisz w dokumencie albo w kodzie
-
-Obie strony są edytowalne i zmieniają się razem. Gdy poprawisz akapit w dokumencie, w pliku zmieni się tylko ten akapit. Reszta zostaje co do znaku taka, jak była.
-
-![Kod markdown i dokument obok siebie](docs/zrzuty/pisanie.png)
-
-### Nadaj dokumentowi charakter
-
-Sześć gotowych zestawów czcionek i kolorów, od książkowego po programisty, oraz własne szablony. Wybrany wygląd widać na ekranie, na wydruku i w PDF, a plik `.md` pozostaje czysty.
-
-![Dokument w zestawie Książkowy i lista zestawów](docs/zrzuty/czcionki.png)
-
-### Zobacz strony, zanim wydrukujesz
-
-Podział na kartki A4 widać podczas pisania, a liczba stron jest zawsze pod ręką. Gdy tekst nie mieści się na stronie, zmniejsz skalę całej treści jednym suwakiem.
-
-![Widok podzielony na strony A4](docs/zrzuty/strony.png)
+- **Piszesz w dokumencie albo w kodzie.** Obie strony są edytowalne i zmieniają się razem. Gdy poprawisz akapit w dokumencie, w pliku zmieni się tylko ten akapit.
+- **Nadajesz dokumentowi charakter.** Sześć zestawów czcionek i kolorów oraz własne szablony. Wygląd widać na ekranie, na wydruku i w PDF, a plik `.md` pozostaje czysty.
+- **Widzisz strony, zanim wydrukujesz.** Podział na kartki A4 i liczba stron są widoczne podczas pisania. Całą treść zmniejszysz lub powiększysz jednym suwakiem.
 
 ## A poza tym
 
@@ -36,11 +27,13 @@ Podział na kartki A4 widać podczas pisania, a liczba stron jest zawsze pod rę
 - kopie robocze, które wracają po ponownym uruchomieniu
 - motyw jasny i ciemny, interfejs po polsku i angielsku
 
-## Pobieranie
+## Uruchomienie
 
-**[Pobierz program](https://github.com/MariuszBak/MD-Manufaktura/releases/latest)** dla Windows, macOS lub Linuksa. Przy wydaniu jest opis, który plik wybrać i co zrobić, gdy system ostrzeże przed niepodpisanym programem.
+**W przeglądarce:** otwórz [mariuszbak.github.io/MD-Manufaktura](https://mariuszbak.github.io/MD-Manufaktura/). Najlepiej działa w Chrome i Edge. W innych przeglądarkach zapis pobiera nowy plik, zamiast nadpisać otwarty.
 
-**Bez instalacji:** pobierz repozytorium i otwórz `index.html` w Chrome lub Edge. W innych przeglądarkach zapis pobiera nowy plik, zamiast nadpisać otwarty.
+**Na komputerze:** [pobierz program](https://github.com/MariuszBak/MD-Manufaktura/releases/latest) dla Windows, macOS lub Linuksa. Przy wydaniu jest opis, który plik wybrać i co zrobić, gdy system ostrzeże przed niepodpisanym programem.
+
+**Bez internetu:** pobierz repozytorium i otwórz `index.html`.
 
 ## Dla programistów
 
