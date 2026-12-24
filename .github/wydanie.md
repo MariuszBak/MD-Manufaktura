@@ -8,6 +8,8 @@
 | Ubuntu, Debian | `….deb` |
 | Inny Linux | `….AppImage` |
 
+Każdy system buduje się osobno, więc jego pliki mogą pojawić się później niż pozostałe.
+
 ## Pierwsze uruchomienie
 
 Program nie jest podpisany certyfikatem, więc system może ostrzec.
@@ -16,4 +18,4 @@ Program nie jest podpisany certyfikatem, więc system może ostrzec.
 - **macOS:** po pierwszej próbie otwórz Ustawienia systemowe › Prywatność i ochrona i wybierz „Otwórz mimo to”.
 - **Linux, AppImage:** nadaj plikowi prawo do uruchamiania.
 
-Pliki powstały na serwerach GitHuba z kodu w tym repozytorium. Przed publikacją program przeszedł testy na Windows, macOS (Apple) i Ubuntu. Wersja dla procesorów Intel nie była uruchamiana.
+Pliki powstały na serwerach GitHuba z kodu w tym repozytorium. Pliki dla każdego systemu pojawiają się dopiero po udanych testach na nim. Wersja dla procesorów Intel nie była uruchamiana.

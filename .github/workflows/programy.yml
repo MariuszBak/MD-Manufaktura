@@ -1,14 +1,13 @@
-# Buduje i sprawdza program na trzech systemach. Tag v* dodatkowo publikuje wydanie z gotowymi plikami,
-# ale tylko wtedy, gdy wszystkie testy przeszły.
+# Tag v* buduje, sprawdza i publikuje program. Każdy system działa niezależnie i po udanych testach sam dodaje swoje pliki do wydania.
+# Gdy jeden zawiedzie, wystarczy „Re-run failed jobs”: gotowe systemy nie budują się od nowa.
+# Uruchomienie ręczne bez tagu tylko buduje i testuje.
 name: Programy
 on:
   push:
-    branches: [main]
     tags: ['v*']
-    paths-ignore: ['**.md', 'docs/**']
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   build:
     name: ${{ matrix.name }}
@@ -26,6 +25,7 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v7
+        with: { persist-credentials: false }
       - uses: actions/setup-node@v7
         with: { node-version: 24, cache: npm }
       - run: npm ci
@@ -44,27 +44,14 @@ jobs:
         run: |
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           xvfb-run -a dbus-run-session -- node tests/desktop.mjs "$PWD/${{ matrix.exe }}"
-      - uses: actions/upload-artifact@v7
-        with:
-          name: ${{ matrix.name }}
-          path: |
-            dist/*.exe
-            dist/*.dmg
-            dist/*.AppImage
-            dist/*.deb
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 7
-  release:
-    name: Wydanie
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: build
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
-        with: { path: pliki, merge-multiple: true }
-      - run: gh release create "$GITHUB_REF_NAME" pliki/* --title "MD Manufaktura ${GITHUB_REF_NAME#v}" --notes-file .github/wydanie.md --verify-tag
+      - name: Publikacja
+        if: startsWith(github.ref, 'refs/tags/v')
         env: { GH_TOKEN: '${{ github.token }}' }
+        # Wydanie zakłada ten system, który skończy pierwszy. Pozostałe dodają do niego pliki.
+        run: |
+          tag="$GITHUB_REF_NAME"
+          gh release view "$tag" > /dev/null 2>&1 ||
+            gh release create "$tag" --title "MD Manufaktura ${tag#v}" --notes-file .github/wydanie.md --verify-tag ||
+            sleep 10
+          shopt -s nullglob
+          gh release upload "$tag" dist/*.exe dist/*.dmg dist/*.AppImage dist/*.deb --clobber
