@@ -36,22 +36,15 @@ Podział na kartki A4 widać podczas pisania, a liczba stron jest zawsze pod rę
 - kopie robocze, które wracają po ponownym uruchomieniu
 - motyw jasny i ciemny, interfejs po polsku i angielsku
 
-## Uruchomienie
+## Pobieranie
 
-**W przeglądarce:** pobierz repozytorium i otwórz `index.html` w Chrome lub Edge. Niczego nie trzeba instalować. W innych przeglądarkach zapis pobiera nowy plik, zamiast nadpisać otwarty.
+**[Pobierz program](https://github.com/MariuszBak/MD-Manufaktura/releases/latest)** dla Windows, macOS lub Linuksa. Przy wydaniu jest opis, który plik wybrać i co zrobić, gdy system ostrzeże przed niepodpisanym programem.
 
-**Jako program na komputer** (wymaga [Node.js](https://nodejs.org)):
-
-```
-npm install
-npm start
-```
-
-Instalator zbudujesz poleceniem `npm run build`. Wersja dla Windows jest sprawdzona, a macOS i Linux czekają na pierwsze testy.
+**Bez instalacji:** pobierz repozytorium i otwórz `index.html` w Chrome lub Edge. W innych przeglądarkach zapis pobiera nowy plik, zamiast nadpisać otwarty.
 
 ## Dla programistów
 
-Strona nie wymaga budowania: to zwykły HTML, CSS i JavaScript. `node tests/run.mjs` testuje ją w Chrome, a `node tests/desktop.mjs` sprawdza program na komputer. Użyte biblioteki i czcionki wraz z licencjami są w folderze [vendor](vendor/README.md).
+Strona nie wymaga budowania: to zwykły HTML, CSS i JavaScript. Program na komputer uruchomisz przez `npm install` i `npm start`, a zbudujesz przez `npm run build`. `node tests/run.mjs` testuje ją w Chrome, a `node tests/desktop.mjs` sprawdza program na komputer. Użyte biblioteki i czcionki wraz z licencjami są w folderze [vendor](vendor/README.md).
 
 ## Licencja
 
