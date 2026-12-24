@@ -5,6 +5,7 @@
   "description": "Edytor markdown z eksportem do PDF i drukowaniem",
   "author": "Mariusz Bak",
   "license": "MIT",
+  "homepage": "https://github.com/MariuszBak/MD-Manufaktura",
   "main": "desktop/main.js",
   "scripts": {
     "start": "electron .",

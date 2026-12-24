@@ -15,7 +15,8 @@ fs.writeFileSync(at('Projekt', 'obrazy', 'plan.png'), png); fs.writeFileSync(at(
 fs.writeFileSync(at('Zażółć.md'), '# Gęślą\r\n\r\n![p](plan.png)\r\n'); fs.writeFileSync(at('drugi.md'), '# Drugi\n');
 fs.writeFileSync(at('Projekt', 'A.md'), '# A\n\n![p](obrazy/plan.png)\n'); fs.writeFileSync(at('Projekt', 'B.md'), '# B\n');
 let bad = 0;
-const ok = (n, c, x) => { if (!c) bad++; console.log((c ? 'OK   ' : 'FAIL ') + n + (c ? '' : ' => ' + JSON.stringify(x))); };
+const ok = (n, c, x) => { if (!c) bad++; console.log((c ? 'OK   ' : (process.env.CI ? '::error::' : '') + 'FAIL ') + n + (c ? '' : ' => ' + JSON.stringify(x))); };
+const mac = process.platform === 'darwin'; // macOS ma własne przyciski okna i menu w systemowym pasku
 
 async function start(...files) {
   const prof = at('profil'), portFile = path.join(prof, 'DevToolsActivePort');
@@ -41,9 +42,11 @@ try {
   let a = await start(at('Zażółć.md'));
   await a.run(`localStorage.setItem('mdedit.lang','pl')`);
   ok('plik z argumentu', await a.run(`${TABS}`) === 'Zażółć.md', await a.run(TABS)); ok('obraz obok pliku', await a.run(IMG) === 10, await a.run(IMG));
+  if (!mac) {
   ok('belka okna', await a.run(`navigator.windowControlsOverlay?.visible&&document.querySelector('.titlebar').getBoundingClientRect().top===0`) === true);
   const gap = await a.run(`innerWidth-navigator.windowControlsOverlay.getTitlebarAreaRect().right`), free = await a.run(`innerWidth-document.getElementById('searchTop').getBoundingClientRect().right`);
   ok('przyciski okna nie zasłaniają wyszukiwarki', gap > 80 && free > gap, [gap, free]);
+  }
   await a.run(`${CM}.replaceRange(' X',{line:0,ch:7});new Promise(r=>setTimeout(r,400)).then(()=>mdApp.run('file.save'))`); await wait(300);
   ok('zapis z CRLF', fs.readFileSync(at('Zażółć.md'), 'utf8') === '# Gęślą X\r\n\r\n![p](plan.png)\r\n', fs.readFileSync(at('Zażółć.md'), 'utf8'));
   ok('obcy plik', await a.run(`desktop.read('x').then(()=>1,()=>'odmowa')`) === 'odmowa'); ok('obok tylko obrazy', await a.run(`desktop.near(mdApp.tabs.cur.handle.desk,'drugi.md').then(()=>1,()=>'odmowa')`) === 'odmowa');
@@ -67,7 +70,7 @@ try {
   const s = spawn(exe, [...pre, `--user-data-dir=${at('profil')}`, at('Projekt', 'A.md')], { stdio: 'ignore' }); await new Promise((r) => s.on('exit', r)); await wait(700);
   ok('ten sam plik nie otwiera się dwa razy', await a.run(TABS) === 'Zażółć.md|drugi.md|A.md', await a.run(TABS));
   await a.run(`mdApp.run('file.new');${CM}.replaceSelection('szkic')`); await wait(700);
-  ok('skrót Ctrl+N w menu', await a.run(`document.querySelector('#menubar button').click(),document.getElementById('menu').textContent.includes('Ctrl+N')`) === true);
+  if (!mac) ok('skrót Ctrl+N w menu', await a.run(`document.querySelector('#menubar button').click(),document.getElementById('menu').textContent.includes('Ctrl+N')`) === true);
   await a.run(`mdApp.run('theme.dark')`); await wait(300);
   if (process.env.SHOT) { console.log('PID', a.p.pid); await wait(6000); }
   await a.run(`location.href='file:///C:/Windows/win.ini'`); await wait(300); ok('okno nie opuszcza aplikacji', (await a.run('location.pathname')).endsWith('index.html'));
@@ -83,6 +86,6 @@ try {
   ok('pytanie o kosz', (await a.run(`document.getElementById('msgText').textContent`)).includes('kosza')); await a.run(`document.querySelector('#msgRow button[value=ok]').click()`); await wait(1500);
   ok('plik w koszu', !fs.existsSync(at('Projekt', 'B.md')) && await a.run(TREE) === 'obrazy|A.md', await a.run(`document.getElementById('toast').textContent`));
   ok('konsola czysta po starcie', !a.errors.length, a.errors); await a.stop();
-} catch (e) { bad++; console.log('BŁĄD', e); }
+} catch (e) { bad++; console.log((process.env.CI ? '::error::' : '') + 'BŁĄD', e.stack?.replace(/\n/g, ' ')); }
 await wait(500); try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }); } catch { /* katalog tymczasowy */ }
 process.exit(bad ? 1 : 0);

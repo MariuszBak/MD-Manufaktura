@@ -1,0 +1,70 @@
+# Buduje i sprawdza program na trzech systemach. Tag v* dodatkowo publikuje wydanie z gotowymi plikami,
+# ale tylko wtedy, gdy wszystkie testy przeszły.
+name: Programy
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+    paths-ignore: ['**.md', 'docs/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Windows, os: windows-latest, exe: 'dist/win-unpacked/MD Manufaktura.exe' }
+          - { name: macOS, os: macos-latest, exe: 'dist/mac-arm64/MD Manufaktura.app/Contents/MacOS/MD Manufaktura' }
+          - { name: Linux, os: ubuntu-latest, exe: dist/linux-unpacked/md-manufaktura }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - name: Testy strony
+        if: runner.os == 'Windows'
+        run: node tests/run.mjs
+      - name: Budowanie
+        run: npm run build
+        env: { CSC_IDENTITY_AUTO_DISCOVERY: 'false' }
+      - name: Testy programu
+        if: runner.os != 'Linux'
+        run: node tests/desktop.mjs "$PWD/${{ matrix.exe }}"
+      - name: Testy programu (Linux)
+        if: runner.os == 'Linux'
+        # Ubuntu domyślnie blokuje piaskownicę Chromium programom bez profilu AppArmor. Pakiet .deb instaluje własny profil.
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          xvfb-run -a dbus-run-session -- node tests/desktop.mjs "$PWD/${{ matrix.exe }}"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.name }}
+          path: |
+            dist/*.exe
+            dist/*.dmg
+            dist/*.AppImage
+            dist/*.deb
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+  release:
+    name: Wydanie
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { path: pliki, merge-multiple: true }
+      - run: gh release create "$GITHUB_REF_NAME" pliki/* --title "MD Manufaktura ${GITHUB_REF_NAME#v}" --notes-file .github/wydanie.md --verify-tag
+        env: { GH_TOKEN: '${{ github.token }}' }

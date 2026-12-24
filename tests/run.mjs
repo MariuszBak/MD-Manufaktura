@@ -64,7 +64,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   await Promise.all(names.map(async (n) => {
     const lines = await test(n), wrong = lines.filter((l) => !/^(OK|---)/.test(l));
     bad += wrong.length;
-    console.log([`${n}: ${lines.filter((l) => l.startsWith('OK')).length} dobrze, ${wrong.length} źle`, ...wrong.map((l) => '  ' + l.slice(0, 700))].join('\n'));
+    console.log([`${n}: ${lines.filter((l) => l.startsWith('OK')).length} dobrze, ${wrong.length} źle`, ...wrong.map((l) => (process.env.CI ? '::error::' : '  ') + l.slice(0, 700))].join('\n'));
   }));
   process.exit(bad ? 1 : 0);
 }
