@@ -1,0 +1,17 @@
+{
+  "name": "md-manufaktura",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Edytor markdown z eksportem do PDF i drukowaniem",
+  "author": "Mariusz Bak",
+  "license": "MIT",
+  "main": "desktop/main.js",
+  "scripts": {
+    "start": "electron .",
+    "build": "electron-builder --config desktop/builder.config.js --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  }
+}

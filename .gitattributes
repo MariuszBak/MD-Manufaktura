@@ -1,0 +1,4 @@
+* text=auto
+*.png binary
+vendor/** -text
+.githooks/* text eol=lf

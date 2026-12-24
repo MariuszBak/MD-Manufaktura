@@ -1,0 +1,10 @@
+// Wierny zapis dokumentu do markdown.
+// 1. wierność: które bloki są edytowalne
+const good=['# A *b* `c`','Tekst **gruby** i *kursywa*, ***oba***, ~~nie~~ i `kod`.','linia 1\nlinia 2','twarde  \nłamanie','a\\\nb','- a\n- b\n  - c\n  - d\n- e','* a\n* b','1. a\n2. b\n   - x\n3. c','3. a\n4. b','- a\n\n- b\n\n  dalej','- [ ] a\n- [x] b','> cytat\n> dalej\n>\n> - lista','```js\nconst a = "<b>";\n```','```\n```','    wcięty\n    kod','| a | b |\n|---|:-:|\n| 1 | `x\\|y` |\n| **z** | <br> |','[l](https://a.pl/x_(y) "tyt") i https://b.pl/a_b i <c@d.pl>','![o](https://a.pl/x.png "t")','2 * 3 * 4 oraz a_b_c i \\*nie\\* \\# \\[x\\](y)','x^2^ H<sub>2</sub>O i <kbd>Ctrl</kbd>','Setext\n===','---','AT&amp;T &lt;b&gt; &copy; 5 < 6','1\\. nie lista','**Uwaga:** tekst','- a\n  ```\n  kod\n  ```','1) a\n2) b','- **x**: y\n\n  > c','Cena ~5 zł i ~6','- [l](x)\n- `a`','> [!NOTE]\n> tekst','# Tytuł #\n','wow\\![a](b)','``a`b``','[a][r]\n\n[r]: https://x.pl','***a* b**','**a *b***','<https://x.pl>'];
+for(const g of good){await set(g);const b=[...P.children].filter(e=>e.isContentEditable===false||e.contentEditable==='false');if(b.length&&g!=='---')ok('wierny '+JSON.stringify(g),false,b.map(e=>[e.innerHTML,toMarkdown(e)]));}
+L.push('--- sprawdzono '+good.length);
+// 2. edycja jednego bloku nie rusza reszty
+const doc='Tytuł\n=====\n\n*  a\n*  b\n\n[r]: https://x.pl\n\nPierwszy __akapit__\nw dwóch liniach.\n\n<!-- uwaga -->\n\n| a|b |\n|-|-|\n|1|2|\n\nOstatni\n';
+await set(doc);at('Pierwszy');type(' X');let v=await val();ok('minimalna zmiana',v===doc.replace('Pierwszy __akapit__','Pierwszy X **akapit**'),v);
+document.activeElement.blur();await wait(100);ok('po blur bez zmian',cm.getValue()===v&&P.textContent.includes('Pierwszy X'));
+P.focus();[...P.children].find(e=>e.textContent.includes('Pierwszy')).remove();P.dispatchEvent(new InputEvent('input',{bubbles:true}));v=await val();ok('usunięcie bloku zostawia komentarz i def',v.includes('[r]: https://x.pl')&&v.includes('<!-- uwaga -->')&&!v.includes('Pierwszy'),v);

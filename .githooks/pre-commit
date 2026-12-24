@@ -1,0 +1,6 @@
+#!/bin/sh
+# Przed każdym commitem nadaje wersję RR.MM.numer_kompilacji i zapisuje datę. Numer rośnie o 1 i nie zeruje się co miesiąc.
+last=$(sed -n "s/.*'[0-9]*\.[0-9]*\.\([0-9]*\)'.*/\1/p" version.js)
+[ -n "$last" ] || { echo "Nie mogę odczytać numeru z version.js" >&2; exit 1; }
+printf "// Zapisuje .githooks/pre-commit. Nie zmieniaj ręcznie.\nwindow.APP_VERSION = '%s.%d';\nwindow.APP_BUILT = '%s';\n" "$(date +%y.%m)" "$((last + 1))" "$(date +%Y-%m-%dT%H:%M)" > version.js
+git add version.js
