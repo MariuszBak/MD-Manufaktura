@@ -40,7 +40,7 @@ const TABS = `[...document.querySelectorAll('.tab')].map(e=>e.textContent+(e.cla
 const IMG = `(document.querySelector('#paper img')?.naturalWidth||0)`;
 try {
   let a = await start(at('Zażółć.md'));
-  await a.run(`localStorage.setItem('mdedit.lang','pl')`);
+  await a.run(`mdApp.run('lang.pl')`);
   ok('plik z argumentu', await a.run(`${TABS}`) === 'Zażółć.md', await a.run(TABS)); ok('obraz obok pliku', await a.run(IMG) === 10, await a.run(IMG));
   if (!mac) {
   ok('belka okna', await a.run(`navigator.windowControlsOverlay?.visible&&document.querySelector('.titlebar').getBoundingClientRect().top===0`) === true);

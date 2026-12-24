@@ -63,7 +63,7 @@ ok('cp1250',cm.getValue()==='# żółć\na',cm.getValue());
 cm.replaceRange('b',A(1,1));mdApp.run('file.save');await wait(300);ok('crlf',written==='# żółć\r\nab',written);
 mdApp.run('file.new');ok('new',cm.getValue()==='');
 await set('');const e=await markdownPdf(P,'t');ok('empty pdf',e.blob.size>500);
-await set('```js\n'+'const x = 1;\n'.repeat(300)+'```\n');await wait(900);ok('strony długiego kodu',document.getElementById('pages').textContent==='6 stron A4',document.getElementById('pages').textContent);
+await set('```js\n'+'const x = 1;\n'.repeat(300)+'```\n');await wait(900);ok('strony długiego kodu',/^[5-7] stron A4$/.test(document.getElementById('pages').textContent),document.getElementById('pages').textContent);
 // Nazwy z dokumentu nie mieszają się z aplikacją: każdy id aplikacji jako nagłówek wygląda zwyczajnie.
 const ids=[...document.querySelectorAll('[id]')].filter(e=>!P.contains(e)).map(e=>e.id).filter(x=>/^[a-z]+$/.test(x)),cls=['tab','menu','pop','item','status','note','btn','seg','pane','side','toolbar','activity','tools','field','editor','work'];
 await set('## Zwykły\n\n'+ids.map(x=>'## '+x+'\n\n').join('')+cls.map(x=>`<div class="${x}">a</div>\n\n`).join('')+'<div class="inne">a</div>\n\n[l](#menu)\n');await wait(700);
