@@ -12,7 +12,9 @@ const TYPE = { html: 'text/html', js: 'text/javascript', css: 'text/css', svg: '
 const server = createServer((q, r) => { try { const p = decodeURIComponent(q.url.split('?')[0]); r.setHeader('content-type', TYPE[p.split('.').pop()] || 'application/octet-stream'); r.end(readFileSync(join(HERE, '..', p))); } catch { r.statusCode = 404; r.end(); } });
 const HERE = dirname(fileURLToPath(import.meta.url)), PAGE = pathToFileURL(resolve(HERE, '../index.html')).href;
 const CHROME = process.env.CHROME || ['C:/Program Files/Google/Chrome/Application/chrome.exe', '/usr/bin/google-chrome', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].find(existsSync);
-const HELP = `window.L=[];window.ok=(n,c,x)=>{L.push((c?'OK   ':'FAIL ')+n+(c?'':' => '+JSON.stringify(x)))};window.wait=(ms)=>new Promise(r=>setTimeout(r,ms));
+// Serwery GitHuba są wolniejsze: czekamy tam dłużej i uruchamiamy mniej stron naraz. SLOW=4 spowalnia przeglądarkę, żeby to sprawdzić u siebie.
+const CI = !!process.env.CI, SLOW = +process.env.SLOW || 0;
+const HELP = `window.L=[];window.ok=(n,c,x)=>{L.push((c?'OK   ':'FAIL ')+n+(c?'':' => '+JSON.stringify(x)))};window.wait=(ms)=>new Promise(r=>setTimeout(r,ms*${CI ? 3 : 1}));
 addEventListener('error',e=>L.push('ERR '+e.message+' '+e.filename+':'+e.lineno));addEventListener('unhandledrejection',e=>L.push('REJ '+e.reason+(e.reason?.stack||'')));`;
 
 export async function browser({ width = 1440, height = 900, scale = 1, online = false } = {}) {
@@ -47,12 +49,14 @@ export async function browser({ width = 1440, height = 900, scale = 1, online = 
 }
 
 async function test(name) {
-  const b = await browser(), js = (/^(visual|folder)/.test(name) ? readFileSync(join(HERE, `lib/${name.split('-')[0]}.js`), 'utf8') : '') + readFileSync(join(HERE, name + '.js'), 'utf8');
+  const b = await browser();
+  if (SLOW) await b.send('Emulation.setCPUThrottlingRate', { rate: SLOW });
+  const js = (/^(visual|folder)/.test(name) ? readFileSync(join(HERE, `lib/${name.split('-')[0]}.js`), 'utf8') : '') + readFileSync(join(HERE, name + '.js'), 'utf8');
   try {
     // Ustawienia początkowe można podać w pierwszym wierszu testu: //! kod
     await b.load(`try{localStorage.getItem('mdedit.lang')||localStorage.setItem('mdedit.lang','pl');${js.match(/^\/\/!(.*)/)?.[1] || ''}}catch(e){}` + HELP, name.startsWith('folder') ? `http://127.0.0.1:${server.address().port}/index.html` : PAGE);
     b.on['Runtime.bindingCalled'] = ({ payload }) => b.shot(payload);
-    await Promise.race([b.run(`(async()=>{try{${js}\n}catch(e){L.push('EXC '+e.stack)}})()`), new Promise((_, no) => setTimeout(() => no(new Error('przekroczony czas')), 110000))]).catch((e) => b.run(`L.push(${JSON.stringify('EXC ' + e.message)})`));
+    await Promise.race([b.run(`(async()=>{try{${js}\n}catch(e){L.push('EXC '+e.stack)}})()`), new Promise((_, no) => setTimeout(() => no(new Error('przekroczony czas')), CI ? 300000 : 110000))]).catch((e) => b.run(`L.push(${JSON.stringify('EXC ' + e.message)})`));
     return await b.run('L');
   } catch (e) { return ['EXC ' + e.stack]; } finally { await b.close(); }
 }
@@ -61,10 +65,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const names = process.argv.slice(2).length ? process.argv.slice(2) : readdirSync(HERE).filter((f) => f.endsWith('.js')).map((f) => f.slice(0, -3));
   let bad = 0;
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
-  await Promise.all(names.map(async (n) => {
+  const queue = [...names], one = async (n) => {
     const lines = await test(n), wrong = lines.filter((l) => !/^(OK|---)/.test(l));
     bad += wrong.length;
     console.log([`${n}: ${lines.filter((l) => l.startsWith('OK')).length} dobrze, ${wrong.length} źle`, ...wrong.map((l) => (process.env.CI ? '::error::' : '  ') + l.slice(0, 700))].join('\n'));
-  }));
+  };
+  await Promise.all(Array.from({ length: CI ? 3 : names.length }, async () => { while (queue.length) await one(queue.shift()); }));
   process.exit(bad ? 1 : 0);
 }

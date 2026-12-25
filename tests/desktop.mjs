@@ -102,7 +102,9 @@ try {
   const mine = { x: 120, y: 90, width: 800, height: 560 };
   put({ keep: true, bounds: mine }); a = await start(); ok('okno wraca na miejsce', near(await a.run(BOX), mine, 20), await a.run(BOX)); await a.quit();
   ok('miejsce bez zmian po zamknięciu', near(Object.values(saved().bounds).join(), mine), saved());
-  put({ ...saved(), max: true }); a = await start(); ok('okno wraca zmaksymalizowane', await a.run('outerWidth>900'), await a.run(BOX)); await a.quit();
+  put({ ...saved(), max: true }); a = await start();
+  // Wirtualny ekran na serwerze z Linuksem nie ma menedżera okien, więc nic się tam nie maksymalizuje.
+  if (process.platform !== 'linux') ok('okno wraca zmaksymalizowane', await a.run('outerWidth>900'), await a.run(BOX)); await a.quit();
   if (process.platform === 'win32') ok('zmaksymalizowane pamięta zwykły rozmiar', saved().max && near(Object.values(saved().bounds).join(), mine), saved());
   const gone = { x: -30000, y: 200, width: 800, height: 560 };
   put({ keep: true, bounds: gone, area: { x: -31000, y: 0, width: 1920, height: 1040 } }); a = await start();
