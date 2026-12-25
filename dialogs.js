@@ -9,6 +9,22 @@
   };
   window.failed = (what) => (e) => { if (e?.name !== 'AbortError') { console.error(e); toast(`${what} ${e?.message || ''}`, 9000); } };
   // Pytanie z przyciskami [id, napis]. Pierwszy jest główny. Zwraca { id, value } albo null po anulowaniu.
+  // Krótki formularz. Pole: { id, label, value, options, area, need }. Zwraca { id: wartość } albo null po anulowaniu.
+  window.form = ({ title, fields, ok, note = '' }) => {
+    const box = $('formDlg'), f = box.firstElementChild, name = $('formTitle'), hint = document.createElement('p'), row = document.createElement('div');
+    name.textContent = title; hint.textContent = note; hint.hidden = !note; row.className = 'row';
+    const inputs = fields.map((x) => {
+      const n = document.createElement(x.options ? 'select' : x.area ? 'textarea' : 'input');
+      if (x.options) n.append(...x.options.map(([value, text]) => new Option(text, value)));
+      n.name = x.id; n.value = x.value; n.required = !!x.need; n.autocomplete = 'off';
+      return n;
+    });
+    const no = Object.assign(document.createElement('button'), { type: 'button', className: 'btn', textContent: t('Anuluj'), onclick: () => box.close('') });
+    row.append(no, Object.assign(document.createElement('button'), { className: 'btn primary', textContent: ok, value: 'ok' }));
+    f.replaceChildren(name, ...inputs.map((n, i) => { const l = document.createElement('label'); l.append(fields[i].label, n); return l; }), hint, row);
+    box.returnValue = ''; box.showModal(); inputs[0].focus();
+    return new Promise((done) => box.addEventListener('close', () => done(box.returnValue ? Object.fromEntries(inputs.map((n) => [n.name, n.value.trim()])) : null), { once: true }));
+  };
   let queue = Promise.resolve();
   window.choose = (opts) => (queue = queue.then(() => show(opts)));
   function show({ title, text = '', input, image, buttons, cancel = t('Anuluj') }) {

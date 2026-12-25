@@ -34,6 +34,7 @@ window.createShell = ({ app, commands, menus, store, sources, onpanel }) => {
     if (it.check !== undefined) b.setAttribute('aria-checked', !!it.check);
     if (it.id) b.dataset.do = it.id;
     name.textContent = it.label; key.textContent = it.note || showKey(it.key || '');
+    if (it.items) { b.classList.add('more'); b.setAttribute('aria-haspopup', 'menu'); b.setAttribute('aria-expanded', 'false'); }
     b.append(tick, name, key);
     return b;
   }
@@ -44,9 +45,32 @@ window.createShell = ({ app, commands, menus, store, sources, onpanel }) => {
       return button(it);
     }));
   }
+  // Pozycja menu to nazwa polecenia, polecenie ze zmianami ({ id, enabled }) albo gotowy wpis. Wpis z `items` otwiera podmenu.
+  const resolve = (items) => items.map((it) => (it === '-' ? it : typeof it === 'string' ? item(it) : it.id && !it.run ? { ...item(it.id), ...it } : it.items ? { ...it, items: resolve(it.items) } : it));
+  let sub = null, wait = 0;
+  function closeSub() {
+    clearTimeout(wait);
+    if (!sub) return;
+    sub._from.setAttribute('aria-expanded', 'false'); sub.remove(); sub = null;
+  }
+  function openSub(b, first = false) {
+    clearTimeout(wait);
+    if (sub?._from !== b) {
+      closeSub();
+      sub = document.createElement('div'); sub.className = 'submenu'; sub._from = b;
+      sub.setAttribute('role', 'menu'); sub.setAttribute('aria-label', b._it.label);
+      fill(sub, b._it.items); pop.append(sub); b.setAttribute('aria-expanded', 'true');
+      const r = b.getBoundingClientRect(), w = sub.offsetWidth, h = sub.offsetHeight;
+      sub.style.left = Math.max(6, r.right + w - 2 > innerWidth - 6 ? r.left - w + 2 : r.right - 2) + 'px';
+      sub.style.top = Math.max(6, Math.min(r.top - 6, innerHeight - h - 6)) + 'px';
+    }
+    if (first) sub.querySelector('.item:not(:disabled)')?.focus();
+  }
   function openMenu(items, { x, y }, from = null) {
-    hold(); setOwner(from);
-    fill(pop, items); pop.hidden = false;
+    hold(); setOwner(from); closeSub();
+    // Otwarte okno dialogowe zasłania i blokuje resztę strony, więc menu musi być w nim.
+    ([...document.querySelectorAll('dialog[open]')].pop() || document.body).append(pop);
+    fill(pop, resolve(items)); pop.hidden = false;
     const w = pop.offsetWidth, h = pop.offsetHeight;
     pop.style.left = Math.max(6, Math.min(x, innerWidth - w - 6)) + 'px';
     pop.style.top = Math.max(6, Math.min(y, innerHeight - h - 6)) + 'px';
@@ -58,16 +82,24 @@ window.createShell = ({ app, commands, menus, store, sources, onpanel }) => {
   }
   function closeMenu(restore = true) {
     if (pop.hidden) return;
-    pop.hidden = true; setOwner(null);
+    closeSub(); pop.hidden = true; setOwner(null);
     if (restore) release(); else back = null;
   }
-  const choices = () => [...pop.querySelectorAll('.item:not(:disabled)')];
-  function pick(b) { const { run } = b._it; closeMenu(); run(); }
+  const choices = () => [...(sub?.contains(document.activeElement) ? sub : pop).children].filter((b) => b.matches('.item:not(:disabled)'));
+  function pick(b) { if (b._it.items) { openSub(b, true); return; } const { run } = b._it; closeMenu(); run(); }
   pop.addEventListener('click', (e) => { const b = e.target.closest('.item'); if (b) pick(b); });
-  pop.addEventListener('pointermove', (e) => { const b = e.target.closest('.item'); if (b && b !== document.activeElement) b.focus({ preventScroll: true }); });
+  pop.addEventListener('pointermove', (e) => { const b = e.target.closest('.item'); if (!b) return;
+    if (b !== document.activeElement && !b.disabled) b.focus({ preventScroll: true });
+    // Krótka zwłoka, żeby skos myszą do podmenu go nie zamykał.
+    clearTimeout(wait);
+    if (b.parentElement === pop && sub?._from !== b && (sub || b._it.items)) wait = setTimeout(() => { if (b._it.items && !b.disabled) openSub(b); else closeSub(); }, 160);
+  });
   pop.addEventListener('keydown', (e) => {
     const all = choices(), i = all.indexOf(document.activeElement), go = (n) => all[(n + all.length) % all.length]?.focus();
     e.stopPropagation();
+    const on = document.activeElement;
+    if (e.key === 'ArrowRight' && on._it?.items) { e.preventDefault(); openSub(on, true); return; }
+    if ((e.key === 'ArrowLeft' || e.key === 'Escape') && sub?.contains(on)) { e.preventDefault(); const b = sub._from; closeSub(); b.focus(); return; }
     if (e.key === 'ArrowDown') go(i + 1); else if (e.key === 'ArrowUp') go(i < 0 ? all.length - 1 : i - 1); else if (e.key === 'Home') go(0); else if (e.key === 'End') go(all.length - 1);
     else if (e.key === 'Escape') closeMenu(); else if (e.key === 'Tab') closeMenu();
     else if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && owner) { const bs = [...bar.children]; openTop(bs[(bs.indexOf(owner) + (e.key === 'ArrowRight' ? 1 : -1) + bs.length) % bs.length], true); }
@@ -80,7 +112,7 @@ window.createShell = ({ app, commands, menus, store, sources, onpanel }) => {
 
   // ---------- Pasek menu ----------
   const bar = $('menubar');
-  const list = (m) => m.items().map((it) => (typeof it === 'string' && it !== '-' ? item(it) : it));
+  const list = (m) => resolve(m.items());
   function openTop(b, first = false) {
     const r = b.getBoundingClientRect();
     openMenu(list(b._menu), { x: r.left, y: r.bottom + 3 }, b);

@@ -25,6 +25,16 @@ await set('ala');at('ala');key('Enter');paste('<b style="font-weight:normal"><h2
 await set('```\nab\n```');at('ab');paste('<b>q</b>','x\ny');v=await val();ok('wklej w kodzie',v==='```\nabx\ny\n```',v);
 // blok HTML zablokowany
 await set('<div align="center"><b>x</b></div>\n\nala');ok('html zablokowany',P.children[0].contentEditable==='false'&&P.children[1].isContentEditable);
+{const L=P.children[0],r=L.getBoundingClientRect(),hit=(x,y)=>L.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,clientX:x,clientY:y})),V=document.getElementById('app')?.dataset.view||document.querySelector('[data-view]').dataset.view;
+ok('podpis widoczny bez najechania',getComputedStyle(L,'::after').content.length>4&&!P.children[1].dataset.source,getComputedStyle(L,'::after').content);
+hit(r.left+5,r.top+5);ok('klik poza podpisem nic nie otwiera',!cm.getSelection());
+hit(r.right-20,r.top-5);await wait(200);ok('podpis otwiera kod',cm.getSelection()==='<div align="center"><b>x</b></div>'&&document.querySelector('.views [data-view=split]').getAttribute('aria-pressed')==='true',cm.getSelection());
+document.querySelector('.views [data-view=read]').click();}
+// &nbsp; nie blokuje akapitu i wraca w tym samym zapisie
+await set('**Dokument**.\n&nbsp;\n## Od czego');ok('nbsp nie blokuje',!P.querySelector('[data-source]'),P.innerHTML);
+at('Dokument');type('X');v=await val();ok('nbsp zostaje po edycji',v==='**DokumentX**.\n&nbsp;\n\n## Od czego',v);
+await set('ala\n\n&nbsp;\n\nkot');ok('samo nbsp',!P.querySelector('[data-source]'));at('kot');type('X');v=await val();ok('samo nbsp zostaje',v==='ala\n\n&nbsp;\n\nkotX',v);
+await set('a&nbsp;b `c`');at('b ');type('X');v=await val();ok('nbsp w środku',/^a&nbsp;b ?X ?`c`$/.test(v),v);
 // PDF po edycji bez blur
 await set('ala');at('ala');type(' 5');const r=await markdownPdf(P,'t');ok('pdf',r.blob.size>1000);
 // motyw

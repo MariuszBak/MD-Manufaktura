@@ -161,14 +161,33 @@ window.createVisual = ({ paper, changed, undo, ask, clean }) => {
     paper.focus({ preventScroll: true });
     if (!got || !el.isConnected) return;
     const b = up('.blk', el);
-    if (got.remove) {
-      const p = el.parentElement;
-      el.remove();
-      if (!p.textContent.trim() && !p.querySelector('img')) p.append(document.createElement('br'));
-      caret(p);
-    } else { el.removeAttribute('data-md-src'); el.setAttribute('src', got.url); el.alt = got.text; }
+    if (got.remove) { dropImage(el); return; }
+    el.removeAttribute('data-md-src'); el.setAttribute('src', got.url); el.alt = got.text;
     changed(b);
   }
+  function dropImage(el) {
+    const p = el.parentElement, b = up('.blk', el);
+    el.remove();
+    if (!p.textContent.trim() && !p.querySelector('img')) p.append(document.createElement('br'));
+    caret(p); changed(b);
+  }
+  function unlink(a) { const b = up('.blk', a); keep(() => a.replaceWith(...a.childNodes)); changed(b); }
+  // Usuwa cały fragment dokumentu, np. diagram albo tabelę.
+  function drop(b) {
+    const next = b.nextElementSibling || b.previousElementSibling;
+    b.remove(); ensureStart();
+    if (next) caret(next, next === paper.lastElementChild && !next.nextElementSibling && !b.nextElementSibling);
+    changed();
+  }
+  const MARKS = { bold: 'strong,b', italic: 'em,i', strike: 's,del,strike', code: 'code', h1: 'h1', h2: 'h2', h3: 'h3', quote: 'blockquote' };
+  // Czy kursor stoi w tekście z tym formatowaniem.
+  const has = (cmd) => {
+    if (!inPaper()) return false;
+    const li = up('li'), l = li && up('ul,ol');
+    if (cmd === 'task') return !!li && !!box(li);
+    if (cmd === 'ul' || cmd === 'ol') return l?.tagName === cmd.toUpperCase() && !box(li);
+    return !!up(MARKS[cmd]);
+  };
   paper.addEventListener('dblclick', (e) => {
     if (e.target.tagName !== 'IMG' || e.target.closest('[contenteditable=false]')) return;
     e.preventDefault(); editImage(e.target);
@@ -334,5 +353,5 @@ window.createVisual = ({ paper, changed, undo, ask, clean }) => {
     r.collapse(false); r.insertNode(el); r.setStartAfter(el); r.collapse(true); sel().removeAllRanges(); sel().addRange(r);
     changed();
   }
-  return { run, insertImage, urlFor: (img, u) => (img ? imageUrl : safeUrl)(u), inTable: () => inPaper() && !!tableCell() };
+  return { run, insertImage, editImage, dropImage, unlink, drop, has, editLink: (a) => { caret(a); return link(false); }, urlFor: (img, u) => (img ? imageUrl : safeUrl)(u), inTable: () => inPaper() && !!tableCell() };
 };

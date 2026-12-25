@@ -8,7 +8,8 @@ Możesz pisać wprost w dokumencie albo w kodzie markdown. Widok zmienisz przyci
 ## Od czego zacząć
 
 - **Plik › Otwórz folder** pokaże po lewej wszystkie dokumenty z folderu. Każdy otworzy się w osobnej karcie.
-- **Ikony po lewej** przełączają panel: pliki, szukanie w plikach, spis treści i ustawienia.
+- **Ikony po lewej** przełączają panel: pliki, szukanie w plikach, spis treści, przepisy i ustawienia.
+- **Przepisy** (ikona kolby) wstawiają gotowe sekcje, na przykład instalację, licencję albo wykres. Przyciskiem **+** zapiszesz własny z zaznaczenia.
 - **Pole u góry** znajdzie plik, nagłówek albo polecenie.
 - **Pasek na dole** pokazuje liczbę słów i stron, a także powiększenie, skalę treści i czcionki.
 
@@ -44,7 +45,8 @@ You can write straight in the document or in markdown code. Switch views with th
 ## Getting started
 
 - **File › Open folder** shows all documents from a folder on the left. Each one opens in its own tab.
-- **Icons on the left** switch the panel: files, search in files, contents and settings.
+- **Icons on the left** switch the panel: files, search in files, contents, recipes and settings.
+- **Recipes** (the flask icon) insert ready-made sections, such as installation, a license or a chart. The **+** button saves your own from the selection.
 - **The box at the top** finds a file, a heading or a command.
 - **The bar at the bottom** shows the number of words and pages, along with zoom, content scale and fonts.
 
@@ -94,6 +96,15 @@ const greeting = "Hello, world";
 
 Blok kodu zaczyna się i kończy trzema znakami \`\` \` \`\`. Po pierwszych możesz podać język, na przykład js.
 
+Blok z językiem mermaid pokazuje się jako diagram. Nowy wstawisz przyciskiem Diagram na pasku narzędzi. Składnię opisuje [dokumentacja Mermaid](https://mermaid.js.org/intro/).
+
+\`\`\`mermaid
+flowchart LR
+  A[Szkic] --> B{Gotowe?}
+  B -->|tak| C[Druk]
+  B -->|nie| A
+\`\`\`
+
 W widoku dokumentu działają te same początki wierszy: wpisz \`#\`, \`-\`, \`1.\`, \`>\` albo \`[]\` i spację.
 `,
     en: `# Markdown syntax
@@ -114,6 +125,15 @@ W widoku dokumentu działają te same początki wierszy: wpisz \`#\`, \`-\`, \`1
 | Page break in print   | \`<!-- pagebreak -->\`        |
 
 A code block starts and ends with three \`\` \` \`\` characters. After the first three you can name a language, for example js.
+
+A block with the language mermaid is shown as a diagram. Insert a new one with the Diagram button on the toolbar. The syntax is described in the [Mermaid documentation](https://mermaid.js.org/intro/).
+
+\`\`\`mermaid
+flowchart LR
+  A[Draft] --> B{Ready?}
+  B -->|yes| C[Print]
+  B -->|no| A
+\`\`\`
 
 The same line starts work in the document view: type \`#\`, \`-\`, \`1.\`, \`>\` or \`[]\` and a space.
 `,

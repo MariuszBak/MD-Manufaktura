@@ -48,6 +48,10 @@
     return c.outerHTML;
   };
 
+  // Czy blok miał w źródle &nbsp;. Wtedy twarde spacje wracają w tym samym zapisie, a nie giną przy przycinaniu.
+  let entity = false;
+  const plain = (t) => (entity ? esc(t).replace(/\u00a0/g, '&nbsp;') : esc(t));
+
   // ---------- Tekst w wierszu ----------
   function runs(nodes, br) {
     const out = [];
@@ -89,7 +93,7 @@
   }
   const MARKS = [['a'], ['b', '**', 'strong'], ['i', '*', 'em'], ['s', '~~', 'del']];
   function emit(rs, k, prev, next) {
-    if (k === MARKS.length) return rs.map((r) => r.raw ?? (r.c ? codeSpan(r.t) : esc(r.t))).join('');
+    if (k === MARKS.length) return rs.map((r) => r.raw ?? (r.c ? codeSpan(r.t) : plain(r.t))).join('');
     const [key, sign, tag] = MARKS[k];
     let out = '';
     for (let i = 0; i < rs.length;) {
@@ -174,13 +178,14 @@
         if (inner.length) { out.push(...inner); prev = tag; }
         continue;
       } else if (tag === 'UL' || tag === 'OL') s = list(n, { bullet: opt.bullet, alt: prev === tag });
-      else if (tag === 'BLOCKQUOTE') s = blocks([...n.childNodes], {}).join('\n\n').replace(/^/gm, '> ').replace(/^> $/gm, '>');
+      else if (tag === 'BLOCKQUOTE') s = ((n.dataset.alert ? `[!${n.dataset.alert}]\n` : '') + blocks([...n.childNodes], {}).join('\n\n')).trim().replace(/^/gm, '> ').replace(/^> $/gm, '>');
       else if (tag === 'HR') s = '---';
       else if (tag === 'PRE') {
         const code = codeText(n), lang = (n.querySelector('code')?.className.match(/language-(\S+)/) || [])[1] || '';
         const longest = Math.max(2, ...(code.match(/^\s*`{3,}/gm) || []).map((x) => x.trim().length)), f = '`'.repeat(longest + 1);
         s = `${f}${opt.info ?? lang}\n${code}${code ? '\n' : ''}${f}`;
-      } else if (tag === 'TABLE') s = table(n);
+      } else if (tag === 'FIGURE' && n.dataset.mermaid !== undefined) s = `\`\`\`mermaid\n${n.dataset.mermaid}\n\`\`\``;
+      else if (tag === 'TABLE') s = table(n);
       else s = n.outerHTML;
       if (s) { out.push(s); prev = tag; }
     }
@@ -191,6 +196,7 @@
   // `orig` to dotychczasowe źródło bloku: zachowujemy z niego znak listy, opis bloku kodu i twarde spacje.
   window.toMarkdown = (root, orig = '') => {
     const opt = { bullet: (orig.match(/^ {0,3}([-*+])\s/) || [])[1], info: root.querySelectorAll('pre').length === 1 ? (orig.match(/^ {0,3}(?:`{3,}|~{3,})[ \t]*([^\n`]*)/) || [])[1] : undefined };
+    entity = orig.includes('&nbsp;');
     const s = blocks([...root.childNodes], opt).join('\n\n');
     return /\u00a0|&nbsp;/.test(orig) ? s : s.replace(/\u00a0/g, ' ').replace(/[ \t]+$/gm, '');
   };

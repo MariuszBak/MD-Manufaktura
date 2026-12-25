@@ -64,6 +64,11 @@
       if (el.className) el.className = el.className.trim().split(/\s+/).map((c) => (/^(language-.*|page-break)$/.test(c) ? c : 'md-' + c)).join(' ');
     }
   });
+  // Ramka z uwagą: cytat, który zaczyna się od [!NOTE], [!TIP] itd., tak jak na GitHubie.
+  marked.use({ renderer: { blockquote({ tokens }) {
+    const html = this.parser.parse(tokens), m = html.match(/^<p>\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\][ \t]*(?:\n|(?=<\/p>))/);
+    return m ? `<blockquote data-alert="${m[1]}">\n${('<p>' + html.slice(m[0].length)).replace(/^<p><\/p>\s*/, '')}</blockquote>\n` : `<blockquote>\n${html}</blockquote>\n`;
+  } } });
   const CLEAN = { FORBID_TAGS: ['style', 'form', 'button', 'select', 'textarea', 'dialog'], FORBID_ATTR: ['style', 'data-md-src'] };
   const VOID = /^(area|br|col|embed|hr|img|input|link|meta|source|track|wbr)$/i;
   function openTags(html) {
@@ -86,7 +91,7 @@
       else lead += raw;
       group = [];
     };
-    const push = () => add(marked.parser(group), group.some((t) => t.type === 'html'));
+    const push = () => add(marked.parser(group), group.some((t) => t.type === 'html' || (t.type === 'code' && /^mermaid(\s|$)/.test(t.lang || ''))));
     for (const t of marked.lexer(src)) {
       if (!group.length) start = pos;
       pos += t.raw.length;
@@ -100,6 +105,14 @@
   }
 
   const images = createImages({ paper, bar: $('imgBar'), current: () => doc, workspace: () => ws, changed: () => tabs.persist(doc) });
+  const diagrams = createDiagrams({
+    paper,
+    // Podmiana kodu na rysunek nie jest zmianą dokumentu.
+    swap(fn) { mark(watcher.takeRecords()); fn(); watcher.takeRecords(); },
+    changed: () => { anchors = null; layout.pages(); },
+    label: (code) => (diagramEditor.can(code) ? t('Edytuj') : t('Edytuj kod')),
+  });
+  const diagramEditor = createDiagramEditor({ svg: diagrams.svg, menu: (items, at) => shell.openMenu(items, at) });
   let shown = [], rest = '', anchors = null, timer = 0;
   const flat = (s) => s.replace(/<br>\s*(?=<\/t[dh]>)/g, '').replace(/\s+(?=<\/?(p|li|ul|ol|h[1-6]|t[dh]|blockquote|pre|table)\b)/g, '').replace(/>\s+</g, '><').replace(/\s+/g, ' ').trim();
   function makeBlock(b) {
@@ -109,13 +122,18 @@
     // Blok, którego nie da się wiernie zapisać z powrotem, edytuje się tylko w kodzie.
     if (b.locked || flat(DOMPurify.sanitize(marked.parse(toMarkdown(el, b.body)), CLEAN)) !== flat(el.innerHTML)) {
       el.contentEditable = 'false';
-      if (!el.querySelector('.page-break')) el.title = t('Ten fragment zmienisz w widoku kodu');
+      // Widoczny podpis rysuje styles.css, żeby nie dokładać do dokumentu własnych elementów.
+      if (!el.querySelector('.page-break') && el.innerHTML.trim()) { el.dataset.source = t('Edytuj kod'); el.title = t('Ten fragment zmienisz w kodzie. Kliknij „Edytuj kod” albo dwa razy fragment.'); }
     } else el.querySelectorAll('input[type=checkbox]').forEach((c) => { c.disabled = false; });
     el.querySelectorAll('pre code[class*="language-"]').forEach((c) => {
       const lang = (c.className.match(/language-(\S+)/) || [])[1];
       if (hljs.getLanguage(lang)) hljs.highlightElement(c);
     });
-    images.mark(el);
+    images.mark(el); diagrams.mark(el);
+    if (el.contentEditable === 'false' && el.querySelector(':scope>figure[data-mermaid],:scope>pre>code.language-mermaid')) {
+      el.dataset.diagram = '1';
+      if (diagramEditor.can(b.body.split('\n').slice(1, -1).join('\n'))) { el.dataset.source = t('Edytuj'); el.title = t('Kliknij „Edytuj” albo dwa razy diagram.'); }
+    }
     return el;
   }
   function setShown(list) {
@@ -183,7 +201,7 @@
       if (!b || dirtyEls.has(el)) {
         const box = document.createElement('div');
         if (!el.classList.contains('blk')) box.append(el.cloneNode(true));
-        const body = toMarkdown(box.firstChild ? box : el, b?.body);
+        const body = b && el.dataset.diagram && el.firstElementChild ? b.body : toMarkdown(box.firstChild ? box : el, b?.body);
         now = { el, html: null, lead: b?.lead || '', body, tail: b?.tail || '' };
         if (!body) { keepLead(now); el._b = { ...now, lead: '' }; continue; }
       }
@@ -234,11 +252,17 @@
   function cleanPaste(html) {
     const d = new DOMParser().parseFromString(html, 'text/html');
     d.querySelectorAll('b[style*="font-weight:normal"],b[style*="font-weight: normal"]').forEach((b) => b.replaceWith(...b.childNodes));
+    // Skopiowany diagram wraca jako kod. Rysunek powstanie z niego na nowo.
+    d.querySelectorAll('[class]').forEach((n) => n.removeAttribute('class'));
+    d.querySelectorAll('figure[data-mermaid]').forEach((f) => {
+      const pre = document.createElement('pre'), c = pre.appendChild(document.createElement('code'));
+      c.className = 'language-mermaid'; c.textContent = f.dataset.mermaid; f.replaceWith(pre);
+    });
     d.querySelectorAll('img[data-md-src]').forEach((i) => { i.setAttribute('src', i.dataset.mdSrc); i.dataset.keep = '1'; });
     d.querySelectorAll('img').forEach((i) => { if (!i.dataset.keep && !/^https?:/i.test(i.getAttribute('src') || '')) i.remove(); });
     return DOMPurify.sanitize(d.body.innerHTML, {
       ALLOWED_TAGS: 'a b strong i em s strike del code pre p br hr h1 h2 h3 h4 h5 h6 ul ol li blockquote img table thead tbody tr th td'.split(' '),
-      ALLOWED_ATTR: ['href', 'src', 'alt', 'title', 'align', 'start'], ALLOW_DATA_ATTR: false,
+      ALLOWED_ATTR: ['href', 'src', 'alt', 'title', 'align', 'start', 'class', 'data-alert'], ALLOW_DATA_ATTR: false,
     });
   }
   let picker;
@@ -364,6 +388,47 @@
     if (t) goTo(t);
   });
 
+  // Fragment, którego dokument nie zapisałby bez strat, otwiera się w kodzie obok, od razu zaznaczony.
+  function editSource(el) {
+    flush();
+    const b = shown.find((x) => x.el.contains(el));
+    if (!b) return;
+    const last = b.line + b.body.split('\n').length - 1;
+    if (app.dataset.view === 'read') setView(shell.narrow.matches ? 'edit' : 'split', true);
+    driver = 'editor';
+    cm.setSelection({ line: b.line, ch: 0 }, { line: last, ch: cm.getLine(last).length }, { scroll: false });
+    cm.scrollIntoView({ from: { line: b.line, ch: 0 }, to: { line: last, ch: 0 } }, 120);
+    cm.focus();
+  }
+  // Diagram otwiera się w swoim oknie, a gdy jest zbyt złożony lub ma błąd, w kodzie.
+  async function editDiagram(el) {
+    const fig = el.matches('figure') ? el : el.querySelector(':scope>figure[data-mermaid]'), code = fig?.dataset.mermaid;
+    if (!fig || !diagramEditor.can(code)) { editSource(el); return; }
+    const got = await diagramEditor.open(code);
+    if (!got) return;
+    let blk = fig.closest('.blk');
+    if (got.code !== code) {
+      flush();
+      // Dokument mógł się w tym czasie wczytać na nowo, wtedy szukamy tego samego diagramu.
+      const now = fig.isConnected ? fig : [...paper.querySelectorAll('figure[data-mermaid]')].find((f) => f.dataset.mermaid === code), b = now && shown.find((x) => x.el.contains(now));
+      if (!b) { toast(t('Tego diagramu nie ma już w dokumencie.')); return; }
+      blk = b.el;
+      if (blk.dataset.diagram) {
+        const lines = b.body.split('\n').length;
+        cm.replaceRange(got.code, { line: b.line + 1, ch: 0 }, { line: b.line + lines - 2, ch: cm.getLine(b.line + lines - 2).length });
+        const at = b.line; refresh(); blk = shown.find((x) => x.line === at)?.el;
+      } else { now.dataset.mermaid = got.code; changed(blk); syncVisual(); const i = shown.findIndex((x) => x.el === blk); render(); blk = shown[i]?.el; }
+    }
+    if (got.source && blk) editSource(blk);
+  }
+  const editLocked = (el) => (el.dataset.diagram || el.matches('figure') ? editDiagram(el) : editSource(el));
+  const onLabel = (e, el) => {
+    const s = getComputedStyle(el, '::after'), r = el.getBoundingClientRect(), k = r.width / el.offsetWidth || 1;
+    return e.clientX >= r.right - (parseFloat(s.right) + parseFloat(s.width)) * k && e.clientX <= r.right && e.clientY >= r.top + parseFloat(s.top) * k && e.clientY <= r.top + (parseFloat(s.top) + parseFloat(s.height)) * k;
+  };
+  paper.addEventListener('click', (e) => { if (e.target.dataset?.source && onLabel(e, e.target)) { e.preventDefault(); editLocked(e.target); } });
+  paper.addEventListener('dblclick', (e) => { const el = e.target.closest('[data-source]'); if (el) { e.preventDefault(); editLocked(el); } });
+
   const layout = createLayout({ cm, paper, preview, store, blocks: () => shown, moved: (still) => { anchors = null; if (still) driver = 'none'; } });
 
   // ---------- Formatowanie ----------
@@ -378,6 +443,7 @@
     bar.addEventListener('click', (e) => {
       const b = e.target.closest('[data-cmd]');
       if (!b) return;
+      if (b.dataset.cmd === 'diagram') { shell.run('insert.diagram'); return; }
       const v = app.dataset.view;
       if (v === 'read' || (v === 'split' && active === 'visual')) { driver = 'preview'; visual.run(b.dataset.cmd); return; }
       if (!code.has(b.dataset.cmd)) return;
@@ -569,7 +635,7 @@
     if (b.disabled) return;
     b.disabled = true; $('pdfLabel').textContent = t('Tworzę PDF…');
     try {
-      flush();
+      flush(); await diagrams.ready();
       const { blob, missing, emoji } = await markdownPdf(paper, safeName(), layout.outScale(), await fonts.forPdf($('darkPrint').checked));
       download(blob, safeName() + '.pdf');
       const notes = [];
@@ -580,7 +646,8 @@
     b.disabled = false; $('pdfLabel').textContent = 'PDF';
   }
   $('pdf').addEventListener('click', pdf);
-  $('print').addEventListener('click', () => print());
+  const printDoc = async () => { flush(); await diagrams.ready(); print(); };
+  $('print').addEventListener('click', printDoc);
   // Na czas druku kartka dostaje motyw wydruku. Tło marginesów i kolor numerów stron da się ustawić tylko przez @page.
   const darkPrint = $('darkPrint'), pageStyle = document.head.appendChild(document.createElement('style'));
   let screenTheme = null;
@@ -617,19 +684,113 @@
   // ---------- Polecenia ----------
   const inCode = () => app.dataset.view === 'edit' || (app.dataset.view === 'split' && active === 'code');
   const format = (cmd) => { if (inCode()) { driver = 'editor'; code.run(cmd); cm.focus(); } else { driver = 'preview'; visual.run(cmd); } };
-  async function paste() {
+  async function paste(plain = false) {
     try {
       if (inCode()) { cm.replaceSelection(await navigator.clipboard.readText()); cm.focus(); return; }
       const data = new DataTransfer();
-      for (const it of await navigator.clipboard.read()) for (const type of ['text/html', 'text/plain']) if (it.types.includes(type)) data.setData(type, await (await it.getType(type)).text());
+      if (plain) data.setData('text/plain', await navigator.clipboard.readText());
+      else for (const it of await navigator.clipboard.read()) for (const type of ['text/html', 'text/plain']) if (it.types.includes(type)) data.setData(type, await (await it.getType(type)).text());
       paper.focus({ preventScroll: true });
       (getSelection().anchorNode?.parentElement || paper).dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
     } catch { toast(t('Przeglądarka nie pozwala wkleić z menu. Użyj Ctrl+V.')); }
+  }
+  // ---------- Wstawianie gotowych fragmentów ----------
+  // Numer fragmentu, w którym stoi kursor. -1 to początek dokumentu.
+  let spot = null; // ostatnio wstawiony fragment: dopóki kursor się nie ruszy, następny trafia pod niego
+  // Pole szukania w panelu zabiera zaznaczenie, więc pamiętamy ostatni fragment, w którym stał kursor.
+  let last = null;
+  document.addEventListener('selectionchange', () => {
+    let n = getSelection().anchorNode;
+    if (!n || n === paper || !paper.contains(n)) return;
+    while (n.parentNode !== paper) n = n.parentNode;
+    last = { doc, el: n, i: [...paper.children].indexOf(n) };
+  });
+  function here() {
+    if (inCode()) { flush(); const l = cm.getCursor().line; return shown.findLastIndex((x) => x.line <= l); }
+    syncVisual();
+    const s = getSelection();
+    let n = s.anchorNode;
+    if (spot?.el.isConnected && spot.node === n && spot.at === s.anchorOffset) n = spot.el;
+    if (!n || n === paper || !paper.contains(n)) {
+      if (last?.doc !== doc) return shown.length - 1;
+      if (last.el.parentNode !== paper) return Math.min(last.i, shown.length - 1);
+      n = last.el;
+    }
+    while (n.parentNode !== paper) n = n.parentNode;
+    for (; n; n = n.previousElementSibling) { const k = shown.findIndex((x) => x.el === n); if (k >= 0) return k; }
+    return -1;
+  }
+  // Wstawia markdown pod fragment o numerze `i` i zwraca nowe fragmenty.
+  function put(i, text) {
+    let from = 0;
+    if (!cm.getValue().trim()) cm.replaceRange(text + '\n', { line: 0, ch: 0 }, { line: cm.lastLine(), ch: cm.getLine(cm.lastLine()).length });
+    else if (i < 0) cm.replaceRange(text + '\n\n', { line: 0, ch: 0 });
+    else {
+      const line = shown[i].line + shown[i].body.split('\n').length - 1, end = { line, ch: cm.getLine(line).length };
+      cm.replaceRange(`\n\n${text}${cm.getLine(line + 1)?.trim() ? '\n' : ''}`, end); from = line + 2;
+    }
+    refresh();
+    const end = from + text.split('\n').length - 1, made = shown.filter((x) => x.line >= from && x.line <= end);
+    if (inCode()) { cm.setCursor({ line: end, ch: cm.getLine(end).length }); cm.scrollIntoView({ from: { line: from, ch: 0 }, to: { line: end, ch: 0 } }, 60); cm.focus(); } else if (made.length) {
+      const el = made[made.length - 1].el;
+      paper.focus({ preventScroll: true });
+      if (el.contentEditable !== 'false') { const r = document.createRange(); r.selectNodeContents(el.lastElementChild || el); r.collapse(false); getSelection().removeAllRanges(); getSelection().addRange(r); }
+      spot = { el, node: getSelection().anchorNode, at: getSelection().anchorOffset };
+      driver = 'none'; el.scrollIntoView({ block: 'nearest' }); made[0].el.scrollIntoView({ block: 'nearest' });
+    }
+    if (app.dataset.view !== 'edit') for (const { el } of made) { el.classList.add('fresh'); setTimeout(() => el.classList.remove('fresh'), 1500); }
+    return made;
+  }
+  const levelOf = (b) => { const h = b.el.firstElementChild; return /^H[1-6]$/.test(h?.tagName) ? +h.tagName[1] : 9; };
+  function insertRecipe(text, where) {
+    if (where === 'new' && cm.getValue().trim()) { tabs.open({}); put(-1, text); return; }
+    let i = where === 'top' ? -1 : here();
+    // Sekcja z nagłówkiem nie rozcina innej sekcji, tylko staje za nią.
+    const level = where ? 0 : (text.match(/^(#{1,6})\s/) || [])[1]?.length;
+    if (level) while (i + 1 < shown.length && levelOf(shown[i + 1]) > Math.max(level, 2)) i++;
+    put(i, text);
+    if (shell.narrow.matches) shell.setPanel('');
+  }
+  // Spis treści z nagłówków. Drugie użycie odświeża ten, który już jest.
+  function insertToc(title) {
+    flush();
+    const names = Object.values(RECIPES).map((x) => x.toc), all = [...headings()].map((h) => ({ level: +h.tagName[1], text: h.textContent.trim(), id: h.id.slice(3) })).filter((h) => h.text && !names.includes(h.text));
+    const list = (all.filter((h) => h.level === 1).length === 1 ? all.filter((h) => h.level > 1) : all).filter((h) => h.level < 4);
+    if (!list.length) { toast(t('Najpierw dodaj nagłówki. Spis treści powstanie z nich.')); return; }
+    const min = Math.min(...list.map((h) => h.level));
+    let depth = 0;
+    const body = list.map((h) => { depth = Math.min(depth + 1, h.level - min); return `${'  '.repeat(depth)}- [${h.text.replace(/[[\]\\*_`<]/g, '\\$&')}](#${h.id})`; }).join('\n');
+    const k = shown.findIndex((x) => levelOf(x) < 9 && names.includes(x.el.textContent.trim())), old = shown[k + 1];
+    if (k >= 0 && old && old.body.split('\n').every((l) => /^\s*[-*+] \[.*\]\(#.*\)\s*$/.test(l))) {
+      const last = old.line + old.body.split('\n').length - 1;
+      cm.replaceRange(body, { line: old.line, ch: 0 }, { line: last, ch: cm.getLine(last).length }); refresh();
+      toast(t('Odświeżono spis treści.'), 3000); return;
+    }
+    const first = shown.findIndex((x) => levelOf(x) === 2);
+    put(first >= 0 ? first - 1 : here(), `## ${title}\n\n${body}`);
+  }
+  // Źródło zaznaczenia: w dokumencie całe fragmenty, których dotyka.
+  function pickedSource() {
+    if (inCode()) return cm.getSelection();
+    syncVisual();
+    const s = getSelection();
+    if (!s.rangeCount || s.isCollapsed || !paper.contains(s.anchorNode)) return '';
+    const r = s.getRangeAt(0);
+    return shown.filter((b) => r.intersectsNode(b.el) && !(r.endOffset === 0 && b.el.contains(r.endContainer) && !b.el.contains(r.startContainer))).map((b) => b.body).join('\n\n');
+  }
+  // Nowy diagram trafia pod bieżący fragment.
+  async function addDiagram() {
+    const i = here(), was = doc, got = await diagramEditor.open();
+    if (!got || doc !== was) return;
+    const [made] = put(Math.min(i, shown.length - 1), '```mermaid\n' + got.code + '\n```');
+    if (made && got.source) editSource(made.el);
   }
   const clip = (what) => () => { if (inCode()) cm.focus(); document.execCommand(what); };
   const guide = (name) => () => tabs.open({ name: name === 'welcome' ? t('Witaj') : name === 'syntax' ? t('Składnia markdown') : t('Skróty klawiszowe'), untitled: true, preview: true, text: name === 'keys' ? keyGuide() : DOCS[name][lang()] });
   const view = (v) => ({ radio: true, on: () => app.dataset.view === v, run: () => setView(v, true) });
   const pick = (id) => () => $(id).click();
+  const style = (cmd) => ({ on: () => !inCode() && visual.has(cmd), run: () => format(cmd) });
+  let keepWindow = true; // program na komputer: stan trzyma desktop/main.js, bo potrzebuje go przed otwarciem strony
   const commands = {
     'file.new': { label: 'Nowy plik', key: 'Ctrl+N', desk: true, run: () => { tabs.open({}); focusDoc(); } },
     'file.open': { label: 'Otwórz plik…', key: 'Ctrl+O', run: () => openFiles().catch(openFailed) },
@@ -638,7 +799,7 @@
     'file.saveAs': { label: 'Zapisz jako…', key: 'Ctrl+Shift+S', run: () => save(doc, true).catch(saveFailed) },
     'file.saveAll': { label: 'Zapisz wszystkie', off: () => !tabs.list.some((b) => b.dirty), run: () => saveAll().catch(saveFailed) },
     'file.pdf': { label: 'Pobierz PDF', run: pdf },
-    'file.print': { label: 'Drukuj…', key: 'Ctrl+P', run: () => print() },
+    'file.print': { label: 'Drukuj…', key: 'Ctrl+P', run: printDoc },
     'tab.close': { label: 'Zamknij kartę', key: 'Ctrl+W', desk: true, run: () => tabs.close().catch(saveFailed) },
     'folder.close': { label: 'Zamknij folder', off: () => !ws.get().name, run: () => ws.use({}) },
     'tab.next': { label: 'Następna karta', key: 'Ctrl+Tab', alt: 'Ctrl+PageDown', desk: true, run: () => tabs.step(1) },
@@ -647,20 +808,40 @@
     'edit.redo': { label: 'Ponów', key: 'Ctrl+Y', local: true, run: () => { if (inCode()) { cm.redo(); cm.focus(); } else undo(1); } },
     'edit.cut': { label: 'Wytnij', key: 'Ctrl+X', local: true, run: clip('cut') },
     'edit.copy': { label: 'Kopiuj', key: 'Ctrl+C', local: true, run: clip('copy') },
-    'edit.paste': { label: 'Wklej', key: 'Ctrl+V', local: true, run: paste },
+    'edit.paste': { label: 'Wklej', key: 'Ctrl+V', local: true, run: () => paste() },
+    'edit.plain': { label: 'Wklej bez formatowania', key: 'Ctrl+Shift+V', local: true, run: () => paste(true) },
+    'edit.all': { label: 'Zaznacz wszystko', key: 'Ctrl+A', local: true, run: () => { if (inCode()) { cm.execCommand('selectAll'); cm.focus(); } else { paper.focus({ preventScroll: true }); document.execCommand('selectAll'); } } },
     'edit.find': { label: 'Znajdź', key: 'Ctrl+F', run: () => { if (inCode()) { cm.focus(); cm.execCommand('findPersistent'); } else find.open(); } },
     'edit.replace': { label: 'Znajdź i zamień', key: 'Ctrl+H', run: () => { if (inCode()) { cm.focus(); cm.execCommand('replace'); } else find.open(true); } },
     'search.files': { label: 'Szukaj w plikach', key: 'Ctrl+Shift+F', run: () => { const s = getSelection().toString().trim(); shell.showPanel('search'); search.show(s.includes('\n') ? '' : s); } },
+    'format.bold': { label: 'Pogrubienie', key: 'Ctrl+B', local: true, ...style('bold') },
+    'format.italic': { label: 'Kursywa', key: 'Ctrl+I', local: true, ...style('italic') },
+    'format.strike': { label: 'Przekreślenie', ...style('strike') },
+    'format.code': { label: 'Kod w tekście', key: 'Ctrl+E', local: true, ...style('code') },
+    'format.h1': { label: 'Nagłówek 1', ...style('h1') },
+    'format.h2': { label: 'Nagłówek 2', ...style('h2') },
+    'format.h3': { label: 'Nagłówek 3', ...style('h3') },
+    'format.ul': { label: 'Lista punktowana', ...style('ul') },
+    'format.ol': { label: 'Lista numerowana', ...style('ol') },
+    'format.task': { label: 'Lista zadań', ...style('task') },
+    'format.quote': { label: 'Cytat', ...style('quote') },
+    'table.rowAdd': { label: 'Dodaj wiersz poniżej', off: () => inCode() || !visual.inTable(), run: () => format('rowAdd') },
+    'table.colAdd': { label: 'Dodaj kolumnę po prawej', off: () => inCode() || !visual.inTable(), run: () => format('colAdd') },
+    'table.rowDel': { label: 'Usuń wiersz', off: () => inCode() || !visual.inTable(), run: () => format('rowDel') },
+    'table.colDel': { label: 'Usuń kolumnę', off: () => inCode() || !visual.inTable(), run: () => format('colDel') },
     'insert.link': { label: 'Link…', key: 'Ctrl+K', local: true, run: () => format('link') },
     'insert.image': { label: 'Obraz…', run: () => format('image') },
     'insert.table': { label: 'Tabela', run: () => format('table') },
     'insert.block': { label: 'Blok kodu', run: () => format('block') },
+    'insert.diagram': { label: 'Diagram…', run: addDiagram },
+    'recipe.save': { label: 'Zapisz jako przepis…', run: () => recipes.save() },
     'insert.break': { label: 'Nowa strona', run: () => format('break') },
     'view.code': { label: 'Kod', key: 'Ctrl+1', desk: true, ...view('edit') },
     'view.split': { label: 'Obok siebie', key: 'Ctrl+2', desk: true, ...view('split') },
     'view.doc': { label: 'Dokument', key: 'Ctrl+3', desk: true, ...view('read') },
     'panel.files': { label: 'Pliki', key: 'Ctrl+Shift+E', run: () => { shell.showPanel('files'); $('tree').querySelector('[tabindex="0"]')?.focus(); } },
     'panel.toc': { label: 'Spis treści', run: () => shell.showPanel('toc') },
+    'panel.recipes': { label: 'Przepisy', run: () => { shell.showPanel('recipes'); recipes.focus(); } },
     'panel.toggle': { label: 'Panel boczny', on: () => !!app.dataset.panel, run: () => shell.togglePanel() },
     'view.flow': { label: 'Bez przerw', radio: true, off: () => !layout.canPage, on: () => layout.flow() !== 'pages', run: () => layout.pickFlow('flow') },
     'view.pages': { label: 'Strony A4', radio: true, off: () => !layout.canPage, on: () => layout.flow() === 'pages', run: () => layout.pickFlow('pages') },
@@ -678,6 +859,7 @@
     'tree.all': { label: 'Pokazuj wszystkie pliki folderu', on: () => ws.showAll, run: () => { ws.setShowAll(!ws.showAll); shell.refresh(); } },
     'lang.pl': { label: 'Polski', radio: true, on: () => lang() === 'pl', run: () => setLang('pl') },
     'lang.en': { label: 'English', radio: true, on: () => lang() === 'en', run: () => setLang('en') },
+    ...(window.desktop && { 'window.keep': { label: 'Zapamiętuj położenie okna', on: () => keepWindow, run: async () => { keepWindow = await desktop.keep(!keepWindow); shell.refresh(); } } }),
     settings: { label: 'Wszystkie ustawienia', run: () => shell.showPanel('settings') },
     palette: { label: 'Wszystkie polecenia…', key: 'Ctrl+Shift+P', alt: 'F1', hidden: true, run: () => shell.openPalette('>') },
     'help.keys': { label: 'Skróty klawiszowe', run: guide('keys') },
@@ -686,17 +868,18 @@
     'help.about': { label: 'O programie', run: () => about.showModal() },
   };
   const settings = [{ get head() { return t('Język'); } }, 'lang.pl', 'lang.en', { get head() { return t('Motyw aplikacji'); } }, 'theme.light', 'theme.dark', { get head() { return t('Motyw dokumentu na ekranie'); } }, 'paper.auto', 'paper.light', 'paper.dark'];
+  const winSettings = window.desktop ? ['window.keep'] : [];
   const docSettings = ['doc.fonts', 'doc.size', 'doc.dark'];
   const menus = [
     { label: 'Plik', items: () => ['file.new', 'file.open', 'folder.open', ...(recent.length ? ['-', { head: t('Ostatnio otwarte') }, ...recent.slice(0, 5).map((r) => ({ label: r.name, run: () => reopen(r).catch(openFailed) }))] : []), '-', 'file.save', 'file.saveAs', 'file.saveAll', '-', 'file.pdf', 'file.print', '-', 'tab.close', 'folder.close'] },
-    { label: 'Edycja', items: () => ['edit.undo', 'edit.redo', '-', 'edit.cut', 'edit.copy', 'edit.paste', '-', 'edit.find', 'edit.replace', 'search.files', '-', { head: t('Wstaw') }, 'insert.link', 'insert.image', 'insert.table', 'insert.block', 'insert.break'] },
-    { label: 'Widok', items: () => ['view.code', 'view.split', 'view.doc', '-', 'panel.files', 'panel.toc', 'panel.toggle', '-', 'view.flow', 'view.pages', '-', 'zoom.in', 'zoom.out', 'zoom.reset', '-', 'tab.next', 'tab.prev'] },
-    { label: 'Ustawienia', items: () => [...settings, '-', ...docSettings, '-', 'settings'] },
+    { label: 'Edycja', items: () => ['edit.undo', 'edit.redo', '-', 'edit.cut', 'edit.copy', 'edit.paste', 'edit.plain', 'edit.all', '-', 'edit.find', 'edit.replace', 'search.files', '-', { head: t('Wstaw') }, 'insert.link', 'insert.image', 'insert.table', 'insert.block', 'insert.diagram', 'insert.break', '-', 'panel.recipes', 'recipe.save'] },
+    { label: 'Widok', items: () => ['view.code', 'view.split', 'view.doc', '-', 'panel.files', 'panel.toc', 'panel.recipes', 'panel.toggle', '-', 'view.flow', 'view.pages', '-', 'zoom.in', 'zoom.out', 'zoom.reset', '-', 'tab.next', 'tab.prev'] },
+    { label: 'Ustawienia', items: () => [...settings, '-', ...docSettings, '-', ...winSettings, 'settings'] },
     { label: 'Pomoc', items: () => ['palette', '-', 'help.keys', 'help.syntax', 'help.welcome', '-', 'help.about'] },
   ];
   function keyGuide() {
     const rows = Object.entries(commands).filter(([, c]) => shell.keyOf(c)).map(([, c]) => `| ${t(c.label).replace('…', '')} | ${shell.showKey(shell.keyOf(c))} |`);
-    const more = [['Pogrubienie', 'Ctrl+B'], ['Kursywa', 'Ctrl+I'], ['Kod w tekście', 'Ctrl+E'], ['Menu', 'F10']].map(([a, k]) => `| ${t(a)} | ${shell.showKey(k)} |`);
+    const more = [['Menu', 'F10'], ['Menu w miejscu kursora', 'Shift+F10']].map(([a, k]) => `| ${t(a)} | ${shell.showKey(k)} |`);
     return `# ${t('Skróty klawiszowe')}\n\n| ${t('Działanie')} | ${t('Skrót')} |\n| --- | --- |\n${[...more, ...rows].join('\n')}\n`;
   }
 
@@ -706,7 +889,7 @@
   const shell = createShell({
     app, commands, menus, store, onpanel: () => { cm.refresh(); anchors = null; markToc(); },
     sources: {
-      settings: [...settings, { get head() { return t('Dokument'); } }, ...docSettings, { get head() { return t('Pliki'); } }, 'tree.all'],
+      settings: [...settings, { get head() { return t('Dokument'); } }, ...docSettings, { get head() { return t('Pliki'); } }, 'tree.all', ...(winSettings.length ? [{ get head() { return t('Okno'); } }, ...winSettings] : [])],
       async find() {
         const here = tabs.list.map((b) => ({ label: b.name, note: b === doc ? t('otwarta karta') : b.at ? b.at.slice(0, -1).join('/') : t('karta'), run: () => { tabs.activate(b); focusDoc(); } }));
         const open = new Set(tabs.list.filter((b) => b.at).map((b) => b.at.join('/')));
@@ -750,6 +933,47 @@
       if (b === doc) showState(); else tabs.touch(b);
     },
   });
+  const recipes = createRecipes({ store, menu: (items, at) => shell.openMenu(items, at), insert: insertRecipe, tocOf: insertToc, picked: pickedSource });
+  // Warianty fragmentu wskazanego w kodzie (pos) albo w dokumencie (el).
+  function variants({ pos, el }) {
+    if (pos) flush(); else syncVisual();
+    const b = pos ? shown.find((x) => pos.line >= x.line && pos.line < x.line + x.body.split('\n').length) : shown.find((x) => x.el.contains(el));
+    if (!b) return [];
+    const { body, line } = b, was = doc;
+    let row = 0, col = -1;
+    if (pos) {
+      row = pos.line - line;
+      const left = cm.getLine(pos.line).slice(0, pos.ch).replace(/\\\|/g, '');
+      col = Math.max(0, left.split('|').length - 1 - (/^\s*\|/.test(cm.getLine(pos.line)) ? 1 : 0));
+    } else {
+      const li = el.closest('li'), all = [...b.el.querySelectorAll('li')];
+      if (all.length) row = variantsOf.itemRow(body, li ? all.indexOf(li) : 0, all.length);
+      col = el.closest('td,th')?.cellIndex ?? -1;
+    }
+    const pick = (o) => () => {
+      const last = line + body.split('\n').length - 1, end = { line: last, ch: cm.getLine(last)?.length ?? 0 };
+      if (o.on || doc !== was || cm.getRange({ line, ch: 0 }, end) !== body) return;
+      const { text, shift = 0, apart } = o.make(), cur = cm.getCursor(), len = cm.getLine(cur.line).length, s = getSelection();
+      let off = -1;
+      if (!pos && s.rangeCount && b.el.contains(s.focusNode)) { const r = document.createRange(); r.selectNodeContents(b.el); r.setEnd(s.focusNode, s.focusOffset); off = r.toString().length; }
+      const before = apart && line && cm.getLine(line - 1).trim() ? '\n' : '', after = apart && cm.getLine(last + 1)?.trim() ? '\n' : '';
+      cm.replaceRange(before + text + after, { line, ch: 0 }, end); refresh();
+      const at = line + before.length;
+      if (pos) {
+        const to = Math.max(at, cur.line + shift + before.length);
+        cm.setCursor({ line: to, ch: Math.max(0, cur.ch + (cm.getLine(to)?.length ?? 0) - len) }); cm.focus(); return;
+      }
+      const made = shown.find((x) => x.line === at)?.el;
+      if (!made || made.contentEditable === 'false') return;
+      paper.focus({ preventScroll: true });
+      const walk = document.createTreeWalker(made, NodeFilter.SHOW_TEXT);
+      let n = null;
+      while (off >= 0 && walk.nextNode()) { n = walk.currentNode; if (off <= n.length) break; off -= n.length; }
+      if (n) s.collapse(n, Math.min(off, n.length)); else s.collapse(made.firstElementChild || made, 0);
+    };
+    return variantsOf(body, { row, col }).map((g) => ({ label: g.label, options: g.options.map((o) => ({ label: o.label, on: o.on, run: pick(o) })) }));
+  }
+  createContext({ variants, cm, paper, menu: (items, at) => shell.openMenu(items, at), visual, editLocked, source: (el) => { flush(); return shown.find((x) => x.el === el)?.body || ''; } });
   const find = createFind({ paper, preview, sync: syncVisual });
   const search = createSearch({
     ws, tabs,
@@ -776,6 +1000,7 @@
     createWritable: async () => { let data = ''; return { write: async (d) => { data = d; }, close: () => desktop.write(desk, data) }; },
     near: async (path) => { const { data, time, name: n } = await desktop.near(desk, path); return new File([data], n, { lastModified: time }); },
   });
+  window.desktop?.keep().then((on) => { keepWindow = on; shell.refresh(); });
   (async () => {
     await ws.restore();
     const back = await tabs.restore(systemFile);

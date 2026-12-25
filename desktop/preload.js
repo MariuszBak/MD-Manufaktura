@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('desktop', {
   near: (id, path) => ipcRenderer.invoke('near', id, path),
   menu: (list) => ipcRenderer.send('menu', list),
   chrome: (color, symbols) => ipcRenderer.send('chrome', color, symbols),
+  keep: (on) => ipcRenderer.invoke('keep', on),
   onBlocked(fn) { ipcRenderer.on('blocked', () => fn()); },
   locate: (what) => ipcRenderer.invoke('locate', what),
   trash: (what) => ipcRenderer.invoke('trash', what),

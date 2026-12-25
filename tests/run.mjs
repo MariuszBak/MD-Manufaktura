@@ -15,9 +15,9 @@ const CHROME = process.env.CHROME || ['C:/Program Files/Google/Chrome/Applicatio
 const HELP = `window.L=[];window.ok=(n,c,x)=>{L.push((c?'OK   ':'FAIL ')+n+(c?'':' => '+JSON.stringify(x)))};window.wait=(ms)=>new Promise(r=>setTimeout(r,ms));
 addEventListener('error',e=>L.push('ERR '+e.message+' '+e.filename+':'+e.lineno));addEventListener('unhandledrejection',e=>L.push('REJ '+e.reason+(e.reason?.stack||'')));`;
 
-export async function browser({ width = 1440, height = 900, scale = 1 } = {}) {
+export async function browser({ width = 1440, height = 900, scale = 1, online = false } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'mdtest-'));
-  const p = spawn(CHROME, ['--headless', '--remote-debugging-port=0', `--user-data-dir=${dir}`, '--no-first-run', '--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1', `--window-size=${width},${height}`, 'about:blank'], { stdio: 'ignore' });
+  const p = spawn(CHROME, ['--headless', '--remote-debugging-port=0', `--user-data-dir=${dir}`, '--no-first-run', ...(online ? [] : ['--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1']), `--window-size=${width},${height}`, 'about:blank'], { stdio: 'ignore' });
   const file = join(dir, 'DevToolsActivePort');
   for (let i = 0; i < 100 && !existsSync(file); i++) await new Promise((r) => setTimeout(r, 100));
   await new Promise((r) => setTimeout(r, 100));

@@ -25,6 +25,9 @@
 ## A poza tym
 
 - wyszukiwarka plików, nagłówków i poleceń oraz szukanie w całym folderze
+- diagramy Mermaid z prostym edytorem do klikania, także bez internetu, na wydruku i w PDF
+- przepisy: 17 gotowych sekcji do wstawienia jednym kliknięciem i miejsce na własne
+- ramki z uwagą takie jak na GitHubie (`> [!NOTE]`)
 - obrazy z dysku, tabele, listy zadań i kolorowanie kodu
 - kopie robocze, które wracają po ponownym uruchomieniu
 - motyw jasny i ciemny, interfejs po polsku i angielsku
@@ -66,6 +69,9 @@ The interface follows your browser or system language. You can switch it with th
 ### Also included
 
 - search for files, headings and commands, and search across a whole folder
+- Mermaid diagrams with a simple point-and-click editor, also offline, in print and in PDF
+- recipes: 17 ready-made sections to insert with one click, plus your own
+- callouts like on GitHub (`> [!NOTE]`)
 - images from disk, tables, task lists and code highlighting
 - drafts that come back after a restart
 - light and dark theme, interface in Polish and English

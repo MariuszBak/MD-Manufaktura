@@ -34,7 +34,9 @@ async function start(...files) {
   await send('Runtime.enable');
   for (let i = 0; i < 100 && !await run('document.documentElement.dataset.ready'); i++) await wait(100);
   await wait(900);
-  return { p, send, run, errors, async stop() { const gone = new Promise((r) => p.on('exit', r)); await run('setTimeout(()=>close(),50)&&1'); await Promise.race([gone, wait(4000).then(() => p.kill())]); ws.close(); } };
+  // Zamknięcie z zewnątrz, jak przyciskiem okna. close() ze strony omija zdarzenie, które zapisuje położenie.
+  const quit = async () => { const gone = new Promise((r) => p.on('exit', () => r(true))); if (process.platform === 'win32') spawn('taskkill', ['/PID', String(p.pid)], { stdio: 'ignore' }); else p.kill('SIGTERM'); if (!await Promise.race([gone, wait(5000)])) { ok('program się zamknął', false); p.kill('SIGKILL'); } ws.close(); };
+  return { p, send, run, errors, quit, async stop() { const gone = new Promise((r) => p.on('exit', r)); await run('setTimeout(()=>close(),50)&&1'); await Promise.race([gone, wait(4000).then(() => p.kill())]); ws.close(); } };
 }
 const TABS = `[...document.querySelectorAll('.tab')].map(e=>e.textContent+(e.classList.contains('dirty')?'!':'')).join('|')`, CM = `document.querySelector('.CodeMirror').CodeMirror`;
 const IMG = `(document.querySelector('#paper img')?.naturalWidth||0)`;
@@ -50,6 +52,12 @@ try {
   await a.run(`${CM}.replaceRange(' X',{line:0,ch:7});new Promise(r=>setTimeout(r,400)).then(()=>mdApp.run('file.save'))`); await wait(300);
   ok('zapis z CRLF', fs.readFileSync(at('Zażółć.md'), 'utf8') === '# Gęślą X\r\n\r\n![p](plan.png)\r\n', fs.readFileSync(at('Zażółć.md'), 'utf8'));
   ok('obcy plik', await a.run(`desktop.read('x').then(()=>1,()=>'odmowa')`) === 'odmowa'); ok('obok tylko obrazy', await a.run(`desktop.near(mdApp.tabs.cur.handle.desk,'drugi.md').then(()=>1,()=>'odmowa')`) === 'odmowa');
+  // prawy przycisk (schowka systemowego test nie rusza, sprawdza tylko zgodę na odczyt)
+  const spot = await a.run(`(()=>{const r=document.querySelector('#paper h1').getBoundingClientRect();return [r.left+20,r.top+r.height/2]})()`);
+  for (const type of ['mousePressed', 'mouseReleased']) await a.send('Input.dispatchMouseEvent', { type, x: spot[0], y: spot[1], button: 'right', clickCount: 1 });
+  await wait(300); ok('menu pod prawym przyciskiem', await a.run(`!document.getElementById('menu').hidden&&document.getElementById('menu').textContent.includes('Wklej')`) === true);
+  ok('zgoda na wklejanie z menu', await a.run(`navigator.permissions.query({name:'clipboard-read'}).then(p=>p.state)`) === 'granted');
+  await a.run(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
   // drugi plik trafia do nowej karty tego samego okna
   const q = spawn(exe, [...pre, `--user-data-dir=${at('profil')}`, at('drugi.md')], { stdio: 'ignore' }); await new Promise((r) => q.on('exit', r)); await wait(900);
   ok('drugi plik w nowej karcie', await a.run(TABS) === 'Zażółć.md|drugi.md', await a.run(TABS));
@@ -85,7 +93,24 @@ try {
   await a.run(`[...document.querySelectorAll('.node')].find(e=>e.textContent==='B.md').dispatchEvent(new KeyboardEvent('keydown',{key:'Delete',bubbles:true}))`); await wait(500);
   ok('pytanie o kosz', (await a.run(`document.getElementById('msgText').textContent`)).includes('kosza')); await a.run(`document.querySelector('#msgRow button[value=ok]').click()`); await wait(1500);
   ok('plik w koszu', !fs.existsSync(at('Projekt', 'B.md')) && await a.run(TREE) === 'obrazy|A.md', await a.run(`document.getElementById('toast').textContent`));
-  ok('konsola czysta po starcie', !a.errors.length, a.errors); await a.stop();
+  ok('konsola czysta po starcie', !a.errors.length, a.errors); await a.quit();
+  // położenie okna
+  const OKNO = at('profil', 'okno.json'), saved = () => JSON.parse(fs.readFileSync(OKNO, 'utf8')), BOX = `[screenX,screenY,outerWidth,outerHeight].join()`;
+  // Strona liczy też niewidoczną krawędź okna (8 px w Windows), plik ma dokładne wartości.
+  const near = (s, b, by = 2) => s.split(',').every((v, i) => Math.abs(v - [b.x, b.y, b.width, b.height][i]) <= by), put = (o) => fs.writeFileSync(OKNO, JSON.stringify(o));
+  ok('zamknięcie zapisuje okno', saved().keep && saved().bounds.width > 400 && saved().area.width > 0, saved());
+  const mine = { x: 120, y: 90, width: 800, height: 560 };
+  put({ keep: true, bounds: mine }); a = await start(); ok('okno wraca na miejsce', near(await a.run(BOX), mine, 20), await a.run(BOX)); await a.quit();
+  ok('miejsce bez zmian po zamknięciu', near(Object.values(saved().bounds).join(), mine), saved());
+  put({ ...saved(), max: true }); a = await start(); ok('okno wraca zmaksymalizowane', await a.run('outerWidth>900'), await a.run(BOX)); await a.quit();
+  if (process.platform === 'win32') ok('zmaksymalizowane pamięta zwykły rozmiar', saved().max && near(Object.values(saved().bounds).join(), mine), saved());
+  const gone = { x: -30000, y: 200, width: 800, height: 560 };
+  put({ keep: true, bounds: gone, area: { x: -31000, y: 0, width: 1920, height: 1040 } }); a = await start();
+  const back = await a.run(`[screenX>=screen.availLeft-20&&screenX+outerWidth<=screen.availLeft+screen.availWidth+20,Math.abs(outerWidth-800)<=20].join()`); ok('monitora nie ma, okno na ekranie', back === 'true,true', back + ' ' + await a.run(BOX));
+  ok('ustawienie domyślnie włączone', await a.run(`desktop.keep()`) === true); await a.run(`mdApp.run('window.keep')`); await wait(300);
+  await a.run(`mdApp.shell.showPanel('settings')`); ok('ustawienie w panelu', await a.run(`document.querySelector('.side [data-do="window.keep"]')?.getAttribute('aria-checked')`) === 'false'); await a.quit();
+  ok('wyłączone nic nie zapisuje', saved().keep === false && !saved().bounds, saved());
+  a = await start(); ok('wyłączone po ponownym uruchomieniu', await a.run(`desktop.keep()`) === false && !a.errors.length, a.errors); await a.quit();
 } catch (e) { bad++; console.log((process.env.CI ? '::error::' : '') + 'BŁĄD', e.stack?.replace(/\n/g, ' ')); }
 await wait(500); try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }); } catch { /* katalog tymczasowy */ }
 process.exit(bad ? 1 : 0);

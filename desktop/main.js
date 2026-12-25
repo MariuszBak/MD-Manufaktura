@@ -1,6 +1,6 @@
 // Okno aplikacji na komputer. Sama aplikacja to index.html, ten sam co w przeglądarce.
 'use strict';
-const { app, BrowserWindow, Menu, ipcMain, shell } = require('electron');
+const { app, BrowserWindow, Menu, ipcMain, screen, shell } = require('electron');
 const { randomUUID } = require('node:crypto');
 const fs = require('node:fs/promises');
 const { readFileSync, writeFileSync } = require('node:fs');
@@ -31,16 +31,55 @@ function openDoc(file) {
   win.webContents.send('open', { id, name: path.basename(file), path: file });
 }
 
+// ---------- Położenie okna ----------
+const PLACE = () => path.join(app.getPath('userData'), 'okno.json');
+let place = { keep: true };
+const savePlace = () => { try { writeFileSync(PLACE(), JSON.stringify(place)); } catch (e) { console.error(e); } };
+function readPlace() {
+  try {
+    const p = JSON.parse(readFileSync(PLACE(), 'utf8')), box = (b) => (b && ['x', 'y', 'width', 'height'].every((k) => Number.isInteger(b[k])) ? b : null);
+    place = { keep: p.keep !== false, bounds: box(p.bounds), area: box(p.area), max: p.max === true };
+  } catch { /* pierwsze uruchomienie */ }
+}
+function keepPlace() {
+  if (!place.keep || !win) return;
+  const bounds = win.getNormalBounds();
+  place = { keep: true, bounds, area: screen.getDisplayMatching(win.isMaximized() ? win.getBounds() : bounds).workArea, max: win.isMaximized() };
+  savePlace();
+}
+// Ten sam monitor co ostatnio: dokładnie to samo miejsce. Inny układ, ale belka okna widoczna: okno dosunięte do ekranu.
+// Gdy tamtego obszaru już nie ma, zostaje sam rozmiar, a okno staje na środku głównego monitora.
+function whereToOpen() {
+  const b = place.keep && place.bounds, a = place.area;
+  if (!b) return { width: 1360, height: 860 };
+  const areas = screen.getAllDisplays().map((d) => d.workArea);
+  if (a && areas.some((w) => ['x', 'y', 'width', 'height'].every((k) => w[k] === a[k]))) return b;
+  const seen = (w) => Math.min(b.x + b.width, w.x + w.width) - Math.max(b.x, w.x);
+  const near = areas.filter((w) => seen(w) >= 100 && b.y >= w.y - 10 && b.y + 40 <= w.y + w.height).sort((p, q) => seen(q) - seen(p))[0];
+  const on = near || screen.getPrimaryDisplay().workArea, width = Math.min(b.width, on.width), height = Math.min(b.height, on.height);
+  const into = (v, from, room) => Math.round(Math.max(from, Math.min(v, from + room)));
+  return near ? { width, height, x: into(b.x, on.x, on.width - width), y: into(b.y, on.y, on.height - height) } : { width, height };
+}
+ipcMain.handle('keep', (e, on) => {
+  if (e.sender === win?.webContents && typeof on === 'boolean') { place = { keep: on }; savePlace(); }
+  return place.keep;
+});
+
 function createWindow() {
+  const box = whereToOpen(), max = place.keep && place.max;
   win = new BrowserWindow({
-    width: 1360, height: 860, minWidth: 420, minHeight: 480, show: false, backgroundColor: '#F6F6F2',
+    ...box, minWidth: 420, minHeight: 480, show: false, backgroundColor: '#F6F6F2',
     // Górną belkę rysuje strona, a system dokłada do niej tylko przyciski okna.
     titleBarStyle: 'hidden', ...(mac ? { trafficLightPosition: { x: 14, y: 13 } } : { titleBarOverlay: { color: '#F6F6F2', symbolColor: '#161815', height: 39 } }),
     ...(process.platform === 'linux' && { icon: path.join(__dirname, 'icon.png') }),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, spellcheck: false },
   });
   const page = win.webContents;
-  win.once('ready-to-show', () => win.show());
+  // Na monitorze z inną skalą system liczy rozmiar dopiero po ustawieniu okna, stąd drugi raz.
+  if (box.x !== undefined) win.setBounds(box);
+  win.once('ready-to-show', () => { if (max) win.maximize(); win.show(); });
+  win.on('close', keepPlace);
+  win.on('session-end', keepPlace); // Windows: zamknięcie systemu bez zamykania okna
   win.on('closed', () => { win = null; ready = false; });
   // Linki otwiera domyślna przeglądarka, a okno nigdy nie opuszcza aplikacji.
   page.setWindowOpenHandler(({ url }) => { if (/^(https?|mailto|tel):/i.test(url)) shell.openExternal(url); return { action: 'deny' }; });
@@ -128,6 +167,7 @@ else {
   app.whenReady().then(() => {
     // Windows i Linux: menu jest w belce aplikacji.
     if (mac) setMenu([]); else Menu.setApplicationMenu(null);
+    readPlace();
     try { for (const [id, file] of JSON.parse(readFileSync(LIST(), 'utf8'))) opened.set(id, file); } catch { /* pierwsze uruchomienie */ }
     waiting.push(...fromArgs(process.argv, process.cwd()));
     createWindow();

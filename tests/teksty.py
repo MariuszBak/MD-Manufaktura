@@ -23,7 +23,7 @@ for x in re.findall(r'>([^<>]+)<', page) + re.findall(r'(?:title|aria-label|plac
 need = {k.replace("\\\\", "\\"): v for k, v in need.items()}
 en = (R / 'lang/en.js').read_text('utf-8') if (R / 'lang/en.js').exists() else ''
 have = {a.replace("\\\\", "\\") for a in re.findall(r'^\s*' + S + ':', en, re.M)}
-SAME = {'OK', 'MD Manufaktura', 'Mariusz Bak', 'Menu', 'H1', 'H2', 'H3', 'B', 'I', 'GitHub', 'English', 'Polski', '%', 'markdown', 'Link', 'Montserrat'}
+SAME = {'OK', 'MariuszBak/MD-Manufaktura', 'MD Manufaktura', 'Mariusz Bak', 'Menu', 'H1', 'H2', 'H3', 'B', 'I', 'GitHub', 'English', 'Polski', '%', 'markdown', 'Link', 'Montserrat'}
 miss = [f'{v}: {k}' for k, v in need.items() if k not in have and k not in SAME and not re.fullmatch(r'\d+%|const kwota.*', k)]
 print(f'{len(need)} tekstów, bez tłumaczenia: {len(miss)}', *miss, sep='\n')
 sys.exit(bool(miss))

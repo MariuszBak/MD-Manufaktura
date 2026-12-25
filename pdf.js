@@ -17,6 +17,9 @@
     gitDark: { bg: '#0D1117', text: '#F0F6FC', grey: '#9198A1', line: '#3D444D', soft: '#151B23', code: '#1F232A', link: '#4493F8' },
   };
   const paper = () => PAPER[use.look === 'github' ? (use.dark ? 'gitDark' : 'gitLight') : use.dark ? 'dark' : 'light'];
+  // Ramki z uwagą: [tytuł, kolor, kolor na ciemnej kartce]. Te same kolory są w styles.css.
+  const ALERTS = { NOTE: ['Uwaga', '#0969DA', '#4493F8'], TIP: ['Wskazówka', '#1A7F37', '#3FB950'], IMPORTANT: ['Ważne', '#8250DF', '#AB7DF8'], WARNING: ['Ostrzeżenie', '#9A6700', '#D29922'], CAUTION: ['Niebezpieczeństwo', '#CF222E', '#F85149'] };
+  const alertColor = (el) => ALERTS[el.dataset.alert][use.dark ? 2 : 1];
   // Kolory składni: [klasy highlight.js, zwykły kolor, kolor w układzie GitHuba, kolor na ciemnej kartce]
   const SYNTAX = [
     [/hljs-(keyword|type|template-tag|template-variable|doctag)\b/, '#D73A49', '#CF222E', '#FF7B72'],
@@ -50,6 +53,9 @@
     return loading;
   }
 
+  // Diagram ma dwa obrazy, dla jasnej i ciemnej kartki.
+  const hiddenTone = (el) => !!el.dataset.tone && el.dataset.tone !== (use.dark ? 'dark' : 'light');
+
   // Obraz -> PNG. Zwraca null, gdy serwer nie pozwala go odczytać.
   const readImage = (el) => new Promise((ok) => {
     if (!el.getAttribute('src')) { ok(null); return; }
@@ -61,7 +67,7 @@
     img.onload = () => {
       try {
         const w = img.naturalWidth || 300, h = img.naturalHeight || 150;
-        const k = Math.min(1, 2400 / Math.max(w, h));
+        const k = Math.min(el.dataset.tone ? 3 : h <= 64 ? 4 : 1, 2400 / Math.max(w, h)); // diagramy i plakietki powiększamy, żeby były ostre
         const c = document.createElement('canvas');
         c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
         c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
@@ -132,10 +138,10 @@
       }
     }
 
-    // Ciąg węzłów wierszowych -> akapity. Obrazy stają się osobnymi blokami.
+    // Ciąg węzłów wierszowych -> akapity. Obrazy stają się osobnymi blokami, a małe (plakietki) stoją obok siebie.
     function paragraphs(nodes, st, width, props) {
       const out = [];
-      let cur = [], space = true;
+      let cur = [], space = true, row = null; // row: { item, used } otwartego rzędu małych obrazów
       const flush = () => {
         while (cur.length && !cur[cur.length - 1].text.trim()) cur.pop();
         if (cur.length) out.push({ text: cur, ...props });
@@ -149,14 +155,19 @@
           space = t.endsWith(' ');
           cur.push(...runs(t, s));
         } else if (n.nodeType !== 1) return;
-        else if (n.tagName === 'BR') { cur.push({ text: '\n' }); space = true; }
+        else if (n.tagName === 'BR') { cur.push({ text: '\n' }); space = true; row = null; }
         else if (n.tagName === 'INPUT') { cur.push({ text: n.checked ? '☑ ' : '☐ ', font: 'Mono' }); space = true; }
         else if (n.tagName === 'IMG') {
+          if (hiddenTone(n)) return;
           const im = images.get(n);
           if (!im) { cur.push(...runs(`[obraz: ${n.alt || 'bez opisu'}]`, { ...s, italics: true, color: GREY })); space = false; return; }
           flush();
           const k = Math.min(Z, width / im.w, MAX_IMG_H / im.h);
-          out.push({ image: im.data, width: im.w * k, height: im.h * k, margin: [0, 2, 0, 8], ...(s.link && { link: s.link }) });
+          const w = im.w * k, h = im.h * k, pic = { image: im.data, width: w, height: h, ...(s.link && { link: s.link }) };
+          if (h > 48 * Z || n.dataset.tone) { out.push({ ...pic, margin: [0, 2, 0, 8], ...(n.dataset.tone && { alignment: 'center' }) }); return; }
+          if (row && row.item === out[out.length - 1] && row.used + 4 + w <= width) { row.item.columns.push(pic); row.used += 4 + w; return; }
+          row = { item: { columns: [pic], columnGap: 4, margin: [0, 2, 0, 8] }, used: w };
+          out.push(row.item);
         } else { const s2 = style(n, s); n.childNodes.forEach((c) => walk(c, s2)); }
       };
       nodes.forEach((n) => walk(n, st));
@@ -243,8 +254,8 @@
         }
         case 'BLOCKQUOTE': return [{
           margin: [0, 0, 0, 8],
-          table: { widths: ['*'], body: [[{ stack: children(el, { ...st, color: GREY }, width - 16) }]] },
-          layout: { hLineWidth: () => 0, vLineWidth: (i) => (i === 0 ? 2.5 : 0), vLineColor: () => use.cLine || LINE, paddingLeft: () => 10, paddingTop: () => 2, paddingBottom: () => 0 },
+          table: { widths: ['*'], body: [[{ stack: [...(el.dataset.alert ? [{ text: runs(t(ALERTS[el.dataset.alert][0]), { ...st, bold: true, color: alertColor(el) }), margin: [0, 0, 0, 4] }] : []), ...children(el, el.dataset.alert ? st : { ...st, color: GREY }, width - 16)] }]] },
+          layout: { hLineWidth: () => 0, vLineWidth: (i) => (i === 0 ? 2.5 : 0), vLineColor: () => (el.dataset.alert ? alertColor(el) : use.cLine || LINE), paddingLeft: () => 10, paddingTop: () => 2, paddingBottom: () => 0 },
         }];
         case 'PRE': {
           const st = { font: CODE, fontSize: (git ? 8.9 : 8.5) * Z, lineHeight: 1.397 / HEIGHT[CODE], preserveLeadingSpaces: true }, parts = [];
@@ -285,7 +296,7 @@
       HEIGHT[f.name] = f.info.height; READY.set(f.name, f.files);
     }
     const images = new Map();
-    await Promise.all([...root.querySelectorAll('img')].map(async (el) => images.set(el, await readImage(el))));
+    await Promise.all([...root.querySelectorAll('img')].filter((el) => !hiddenTone(el)).map(async (el) => images.set(el, await readImage(el))));
     const content = build(root, images);
     while (content.length && content[content.length - 1].pageBreak) content.pop();
     const tone = paper();

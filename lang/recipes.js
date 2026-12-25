@@ -1,0 +1,36 @@
+// Treść przepisów wstawianych do dokumentu. Osobno dla każdego języka, bo to tekst dokumentu, a nie aplikacji.
+// Wartość to markdown albo funkcja, która go zwraca (v: odpowiedzi z okna, d: data).
+window.RECIPES = {
+  pl: {
+    title: (v) => `# ${v.name}\n\n${v.about}\n\n![Wersja 1.0](https://img.shields.io/badge/wersja-1.0-6C3A78) ![Licencja MIT](https://img.shields.io/badge/licencja-MIT-6C3A78)`,
+    about: '## O projekcie\n\nNapisz w dwóch lub trzech zdaniach, co to jest, dla kogo i jaki problem rozwiązuje.\n\n### Funkcje\n\n- **Pierwsza funkcja:** co daje użytkownikowi\n- **Druga funkcja:** co daje użytkownikowi\n- **Trzecia funkcja:** co daje użytkownikowi',
+    install: '## Instalacja\n\n### Wymagania\n\n- Node.js 20 lub nowszy\n- Git\n\n### Kroki\n\n1. Pobierz projekt:\n\n   ```bash\n   git clone https://github.com/nazwa/projekt.git\n   cd projekt\n   ```\n\n2. Zainstaluj zależności:\n\n   ```bash\n   npm install\n   ```\n\n3. Uruchom:\n\n   ```bash\n   npm start\n   ```',
+    usage: '## Użycie\n\nNajprostszy przykład:\n\n```bash\nprojekt plik.txt --wynik wynik.txt\n```\n\nPolecenie wczytuje `plik.txt` i zapisuje wynik w `wynik.txt`.',
+    config: '## Konfiguracja\n\nUstawienia są w pliku `config.json`.\n\n| Ustawienie | Domyślnie | Opis |\n| --- | --- | --- |\n| `port` | `3000` | Port, na którym działa serwer |\n| `language` | `pl` | Język komunikatów |\n| `debug` | `false` | Dokładniejszy dziennik zdarzeń |',
+    contribute: '## Współpraca\n\nZgłoszenia i poprawki są mile widziane.\n\n1. Opisz błąd lub pomysł w nowym zgłoszeniu.\n2. Zrób kopię repozytorium i osobną gałąź na zmianę.\n3. Sprawdź, czy testy przechodzą.\n4. Wyślij zmianę i napisz, co poprawia.',
+    license: (v) => (v.kind === 'none' ? `## Licencja\n\nCopyright © ${v.year} ${v.who}. Wszelkie prawa zastrzeżone.` : `## Licencja\n\nProjekt jest dostępny na licencji [${v.label}](${v.url}).\n\nCopyright © ${v.year} ${v.who}`),
+    authors: '## Autorzy i kontakt\n\n- **Imię i nazwisko:** autor projektu\n\nPytania wyślij na adres kontakt@example.com.\n\n### Podziękowania\n\nDziękuję wszystkim, którzy zgłaszali błędy i pomysły.',
+    gantt: (v, d) => `\`\`\`mermaid\ngantt\n  title Harmonogram\n  dateFormat YYYY-MM-DD\n  section Przygotowanie\n    Plan           :a1, ${d}, 5d\n    Projekt        :a2, after a1, 7d\n  section Wykonanie\n    Praca          :b1, after a2, 14d\n    Testy          :b2, after b1, 5d\n\`\`\``,
+    toc: 'Spis treści',
+    badges: ['Wersja', 'Licencja', 'Ostatnia zmiana'],
+    meeting: (v, d) => `# Notatka ze spotkania\n\n**Data:** ${d}\\\n**Obecni:** imiona uczestników\\\n**Cel:** co chcemy ustalić\n\n## Tematy\n\n- Pierwszy temat\n- Drugi temat\n\n## Ustalenia\n\n- Co postanowiono\n\n## Zadania\n\n- [ ] Zadanie, osoba, termin\n- [ ] Zadanie, osoba, termin\n\n## Następne spotkanie\n\nData i godzina`,
+    changelog: (v, d) => `# Historia zmian\n\n## Nieopublikowane\n\n### Dodano\n\n- Nowa funkcja\n\n## 1.0.0 (${d})\n\n### Dodano\n\n- Pierwsze wydanie\n\n### Zmieniono\n\n- Co działa inaczej\n\n### Naprawiono\n\n- Jaki błąd zniknął`,
+    decision: (v, d) => `# Decyzja: krótki tytuł\n\n**Data:** ${d}\\\n**Status:** proponowana\n\n## Kontekst\n\nCo wymaga decyzji i dlaczego teraz.\n\n## Rozważane możliwości\n\n1. **Pierwsza:** zalety i wady\n2. **Druga:** zalety i wady\n\n## Decyzja\n\nWybieramy pierwszą możliwość, ponieważ…\n\n## Skutki\n\n- Co będzie łatwiejsze\n- Co będzie trudniejsze`,
+  },
+  en: {
+    title: (v) => `# ${v.name}\n\n${v.about}\n\n![Version 1.0](https://img.shields.io/badge/version-1.0-6C3A78) ![MIT licence](https://img.shields.io/badge/license-MIT-6C3A78)`,
+    about: '## About\n\nSay in two or three sentences what this is, who it is for and what problem it solves.\n\n### Features\n\n- **First feature:** what the user gets\n- **Second feature:** what the user gets\n- **Third feature:** what the user gets',
+    install: '## Installation\n\n### Requirements\n\n- Node.js 20 or newer\n- Git\n\n### Steps\n\n1. Get the project:\n\n   ```bash\n   git clone https://github.com/name/project.git\n   cd project\n   ```\n\n2. Install the dependencies:\n\n   ```bash\n   npm install\n   ```\n\n3. Start it:\n\n   ```bash\n   npm start\n   ```',
+    usage: '## Usage\n\nThe simplest example:\n\n```bash\nproject file.txt --output result.txt\n```\n\nThe command reads `file.txt` and saves the result in `result.txt`.',
+    config: '## Configuration\n\nSettings are in the `config.json` file.\n\n| Setting | Default | Description |\n| --- | --- | --- |\n| `port` | `3000` | Port the server listens on |\n| `language` | `en` | Language of messages |\n| `debug` | `false` | More detailed log |',
+    contribute: '## Contributing\n\nIssues and fixes are welcome.\n\n1. Describe the bug or idea in a new issue.\n2. Fork the repository and create a branch for the change.\n3. Check that the tests pass.\n4. Open a pull request and say what it improves.',
+    license: (v) => (v.kind === 'none' ? `## License\n\nCopyright © ${v.year} ${v.who}. All rights reserved.` : `## License\n\nThis project is available under the [${v.label}](${v.url}) license.\n\nCopyright © ${v.year} ${v.who}`),
+    authors: '## Authors and contact\n\n- **Full name:** project author\n\nSend questions to contact@example.com.\n\n### Acknowledgements\n\nThank you to everyone who reported bugs and shared ideas.',
+    gantt: (v, d) => `\`\`\`mermaid\ngantt\n  title Schedule\n  dateFormat YYYY-MM-DD\n  section Preparation\n    Plan           :a1, ${d}, 5d\n    Design         :a2, after a1, 7d\n  section Work\n    Build          :b1, after a2, 14d\n    Tests          :b2, after b1, 5d\n\`\`\``,
+    toc: 'Contents',
+    badges: ['Version', 'License', 'Last change'],
+    meeting: (v, d) => `# Meeting notes\n\n**Date:** ${d}\\\n**Present:** names of participants\\\n**Goal:** what we want to settle\n\n## Topics\n\n- First topic\n- Second topic\n\n## Decisions\n\n- What was decided\n\n## Tasks\n\n- [ ] Task, person, due date\n- [ ] Task, person, due date\n\n## Next meeting\n\nDate and time`,
+    changelog: (v, d) => `# Changelog\n\n## Unreleased\n\n### Added\n\n- New feature\n\n## 1.0.0 (${d})\n\n### Added\n\n- First release\n\n### Changed\n\n- What works differently\n\n### Fixed\n\n- Which bug is gone`,
+    decision: (v, d) => `# Decision: short title\n\n**Date:** ${d}\\\n**Status:** proposed\n\n## Context\n\nWhat needs deciding and why now.\n\n## Options\n\n1. **First:** pros and cons\n2. **Second:** pros and cons\n\n## Decision\n\nWe choose the first option because…\n\n## Consequences\n\n- What becomes easier\n- What becomes harder`,
+  },
+};
